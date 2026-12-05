@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Newspaper } from "lucide-react";
 import { articleContent, safeHttpUrl } from './article-content';
 
 export type Article = {
@@ -26,27 +27,25 @@ type CategoryFilter = (typeof categoryValues)[number];
 
 const labels = {
   vi: {
-    latest: "Mới nhất",
     feed: "Dòng tin",
     loading: "Đang tải bản tin…",
     empty: "Chưa có bản tin nào.",
     error: "Không thể tải bản tin. Bạn thử lại nhé.",
     retry: "Thử lại",
     more: "Xem thêm",
-    original: "Đọc bài gốc ↗",
+    original: "Đọc bài gốc",
     categories: ["Tất cả", "Sản phẩm", "AI", "Công nghệ"],
     filterLabel: "Lọc theo danh mục",
     pending: "Chưa có bản dịch · Nội dung gốc",
   },
   en: {
-    latest: "Latest",
     feed: "The feed",
     loading: "Loading briefs…",
     empty: "No stories yet.",
     error: "Could not load stories. Please try again.",
     retry: "Try again",
     more: "Load more",
-    original: "Read original ↗",
+    original: "Read original",
     categories: ["All", "Products", "AI", "Technology"],
     filterLabel: "Filter by category",
     pending: "Original content · Translation unavailable",
@@ -72,36 +71,41 @@ function ArticleCard({
   const date = article.publishedAt ? new Date(article.publishedAt) : null;
   return (
     <article className={`news-card ${lead ? "news-lead" : ""}`}>
-      {image && failedImage !== image && (
-        <img
-          src={image}
-          alt=""
-          loading={lead ? "eager" : "lazy"}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailedImage(image)}
-        />
-      )}
-      <div className="news-copy">
-        {lead && <p className="eyebrow">{labels[locale].latest}</p>}
-        <h3 lang={locale}><a href={`/articles/${article.id}`}>{content.title}</a></h3>
+      <header className="news-heading">
+        <h2 lang={locale}><a href={`/articles/${article.id}`}>{content.title}</a></h2>
         <p className="news-meta">
           {article.sources.map((source) => source.name).join(" · ")}
           {date && !Number.isNaN(date.getTime()) && (
             <>
-              {" "}
-              ·{" "}
+              {article.sources.length > 0 && " · "}
               <time dateTime={date.toISOString()}>
                 {date.toLocaleDateString(locale === "vi" ? "vi-VN" : "en-US")}
               </time>
             </>
           )}
         </p>
+      </header>
+      <div className="news-preview" aria-hidden="true">
+        {image && failedImage !== image ? (
+          <img
+            src={image}
+            alt=""
+            loading={lead ? "eager" : "lazy"}
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setFailedImage(image)}
+          />
+        ) : (
+          <Newspaper className="news-preview-icon" />
+        )}
+      </div>
+      <div className="news-details">
         {summary && <p className="news-summary">{summary}</p>}
         {!content.generated && <p className="news-meta">{labels[locale].pending}</p>}
         {href && (
           <a className="news-original" href={href}>
             {labels[locale].original}
+            <ArrowUpRight className="interface-icon" aria-hidden="true" />
           </a>
         )}
       </div>

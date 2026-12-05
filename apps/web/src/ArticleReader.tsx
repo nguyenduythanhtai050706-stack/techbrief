@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { Article } from "./Feed";
 import { articleContent, safeHttpUrl } from "./article-content";
 
 const copy = {
   vi: {
-    back: "← Quay lại dòng tin",
+    back: "Quay lại dòng tin",
     loading: "Đang tải bài…",
     missing: "Không tìm thấy bài viết.",
     error: "Không thể tải bài viết.",
     retry: "Thử lại",
     excerpt: "Đoạn trích từ nguồn RSS",
     empty: "Nguồn chưa cung cấp đoạn trích cho bài này.",
-    original: "Đọc bài gốc ↗",
+    original: "Đọc bài gốc",
     summary: "Bản tóm tắt TechBrief",
     keyPoints: "Ý chính",
     evidence: "Nguồn dẫn chứng",
@@ -22,14 +23,14 @@ const copy = {
     untranslated: "Chưa có bản dịch. Đang hiển thị nội dung gốc.",
   },
   en: {
-    back: "← Back to feed",
+    back: "Back to feed",
     loading: "Loading article…",
     missing: "Article not found.",
     error: "Could not load this article.",
     retry: "Try again",
     excerpt: "Excerpt from the RSS source",
     empty: "The source has not provided an excerpt for this article.",
-    original: "Read original ↗",
+    original: "Read original",
     summary: "TechBrief summary",
     keyPoints: "Key points",
     evidence: "Evidence sources",
@@ -114,6 +115,7 @@ export function ArticleReader({
   return (
     <section className="article-reader" aria-busy={!article && !error}>
       <a className="reader-back" href="/">
+        <ArrowLeft className="interface-icon" aria-hidden="true" />
         {text.back}
       </a>
       {!article && !error && <p role="status">{text.loading}</p>}
@@ -131,13 +133,14 @@ export function ArticleReader({
       )}
       {article && (
         <article>
-          <p className="eyebrow">TechBrief</p>
-          <h1 ref={heading} tabIndex={-1} lang={locale}>
-            {content?.title}
-          </h1>
-          <p className="news-meta">
-            {article.sources.map((source) => source.name).join(" · ")}
-          </p>
+          <header className="reader-heading">
+            <h1 ref={heading} tabIndex={-1} lang={locale}>
+              {content?.title}
+            </h1>
+            <p className="news-meta">
+              {article.sources.map((source) => source.name).join(" · ")}
+            </p>
+          </header>
           {image && failedImage !== image && (
             <img
               className="reader-image"
@@ -148,23 +151,27 @@ export function ArticleReader({
               onError={() => setFailedImage(image)}
             />
           )}
-          <h2>{content?.generated ? text.summary : text.excerpt}</h2>
-          {content?.schemaVersion === 2 && content.evidenceLevel && (
-            <p className={`evidence-level evidence-${content.evidenceLevel}`}>
-              {text[content.evidenceLevel]}
+          <section className="reader-section" aria-labelledby="summary-heading">
+            <div className="reader-section-heading">
+              <h2 id="summary-heading">{content?.generated ? text.summary : text.excerpt}</h2>
+              {content?.schemaVersion === 2 && content.evidenceLevel && (
+                <p className={`evidence-level evidence-${content.evidenceLevel}`}>
+                  {text[content.evidenceLevel]}
+                </p>
+              )}
+            </div>
+            <p className="news-meta">
+              {content?.generated
+                ? content.schemaVersion === 2
+                  ? text.aiV2
+                  : text.aiV1
+                : text.untranslated}
             </p>
-          )}
-          <p className="news-meta">
-            {content?.generated
-              ? content.schemaVersion === 2
-                ? text.aiV2
-                : text.aiV1
-              : text.untranslated}
-          </p>
-          <p className="reader-summary">{summary || text.empty}</p>
+            <p className="reader-summary">{summary || text.empty}</p>
+          </section>
           {content?.schemaVersion === 2 && content.keyPoints.length > 0 && (
             <section
-              className="reader-key-points"
+              className="reader-section reader-key-points"
               aria-labelledby="key-points-heading"
             >
               <h2 id="key-points-heading">{text.keyPoints}</h2>
@@ -180,7 +187,8 @@ export function ArticleReader({
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          {source.sourceName} ↗
+                          {source.sourceName}
+                          <ArrowUpRight className="interface-icon" aria-hidden="true" />
                         </a>
                       ))}
                     </span>
@@ -191,7 +199,7 @@ export function ArticleReader({
           )}
           {content?.schemaVersion === 2 && safeEvidence.length > 0 && (
             <section
-              className="reader-evidence"
+              className="reader-section reader-evidence"
               aria-labelledby="evidence-heading"
             >
               <h2 id="evidence-heading">{text.evidence}</h2>
@@ -212,7 +220,8 @@ export function ArticleReader({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        {item.sourceName} ↗
+                        {item.sourceName}
+                        <ArrowUpRight className="interface-icon" aria-hidden="true" />
                       </a>
                     </li>
                   ))}
@@ -227,6 +236,7 @@ export function ArticleReader({
               rel="noopener noreferrer"
             >
               {text.original}
+              <ArrowUpRight className="interface-icon" aria-hidden="true" />
             </a>
           )}
         </article>

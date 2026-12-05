@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { Moon, Sun } from 'lucide-react'
 import './App.css'
 import { Feed } from './Feed'
 import { ArticleReader } from './ArticleReader'
@@ -18,7 +20,7 @@ const copy = {
   en: {
     brand: 'TechBrief',
     title: 'Today’s technology brief',
-    subtitle: 'Trusted technology stories, thoughtfully selected.',
+    subtitle: 'Technology news with brief summaries and links to the sources',
     switchTheme: 'Switch theme',
     switchLanguage: 'Chuyển sang tiếng Việt',
     light: 'Light',
@@ -27,7 +29,7 @@ const copy = {
   vi: {
     brand: 'TechBrief',
     title: 'Điểm tin công nghệ hôm nay',
-    subtitle: 'Các câu chuyện công nghệ đáng tin cậy, được chọn lọc.',
+    subtitle: 'Tin công nghệ, tóm tắt ngắn và liên kết đến nguồn',
     switchTheme: 'Đổi giao diện',
     switchLanguage: 'Switch to English',
     light: 'Sáng',
@@ -65,6 +67,17 @@ function App() {
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
+  function switchLanguage() {
+    const swapLocale = () => setLocale(current => current === 'en' ? 'vi' : 'en')
+
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      swapLocale()
+      return
+    }
+
+    document.startViewTransition(() => flushSync(swapLocale))
+  }
+
   useEffect(() => {
     window.scrollTo(0, articleId ? 0 : feedScroll.current)
     if (!articleId) lastArticle.current?.focus({ preventScroll: true })
@@ -79,47 +92,48 @@ function App() {
   }, [locale])
 
   const nextTheme = theme === 'light' ? 'dark' : 'light'
-  const nextLocale = locale === 'en' ? 'vi' : 'en'
+  const ThemeIcon = theme === 'light' ? Sun : Moon
 
   return (
     <main className="app-shell" onClick={navigate}>
       <header className="masthead">
         <a className="brand" href="/" aria-label={text.brand}>
-          <span className="brand-mark" aria-hidden="true">T</span>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="32" height="32" />
           {text.brand}
         </a>
 
         <div className="masthead-actions">
           <button
             type="button"
-            className="preference-button"
+            className="preference-button theme-button"
             aria-label={text.switchTheme}
             aria-pressed={theme === 'dark'}
             onClick={() => setTheme(nextTheme)}
           >
-            <span aria-hidden="true">{theme === 'light' ? '☀' : '☾'}</span>
-            {theme === 'light' ? text.light : text.dark}
+            <ThemeIcon className="interface-icon" aria-hidden="true" />
+            <span className="theme-label">{text[theme]}</span>
           </button>
           <button
             type="button"
             className="preference-button"
             aria-label={text.switchLanguage}
-            onClick={() => setLocale(nextLocale)}
+            onClick={switchLanguage}
           >
-            {locale === 'en' ? 'VI' : 'EN'}
+            <span className="language-code">{locale === 'en' ? 'VI' : 'EN'}</span>
           </button>
         </div>
       </header>
 
-      <div hidden={!!articleId}>
-      <section className="brief-intro" aria-labelledby="brief-title">
-        <p className="eyebrow">{text.brand}</p>
-        <h1 id="brief-title">{text.title}</h1>
-        <p>{text.subtitle}</p>
-      </section>
-      <Feed locale={locale} />
+      <div className="localized-content">
+        <div hidden={!!articleId}>
+          <section className="brief-intro" aria-labelledby="brief-title">
+            <h1 id="brief-title">{text.title}</h1>
+            <p>{text.subtitle}</p>
+          </section>
+          <Feed locale={locale} />
+        </div>
+        {articleId && <ArticleReader key={articleId} id={articleId} locale={locale} />}
       </div>
-      {articleId && <ArticleReader key={articleId} id={articleId} locale={locale} />}
     </main>
   )
 }

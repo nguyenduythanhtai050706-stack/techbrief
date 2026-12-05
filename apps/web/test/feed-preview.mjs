@@ -55,7 +55,9 @@ server.middlewares.use('/api/articles', (req, res) => {
     id, title: `Sample story ${id} — technology and everyday life`,
     categories: categoryById[id],
     canonicalUrl: 'https://example.com/', summary: '<p>A sample summary for checking the reading layout.</p>',
-    imageUrl: id === 1 ? `http://127.0.0.1:${port}/qa-image.svg` : id === 2 ? `http://127.0.0.1:${port}/missing-image.png` : null,
+    imageUrl: id === 5
+      ? null
+      : `http://127.0.0.1:${port}/${id === 2 ? 'missing-image.png' : 'qa-image.svg'}`,
     publishedAt: '2026-09-01T12:00:00Z', sources: [{ id: 1, name: 'QA source' }],
   })) }));
   if (category && scenario.get('qa-delay') === category) setTimeout(send, 800);
