@@ -13,11 +13,39 @@ async function run() {
   const db = await PGlite.create();
   try {
     const dir = 'src/database/migrations';
-    for (const file of (await readdir(dir))
+    const migrations = (await readdir(dir))
       .filter((name) => name.endsWith('.sql'))
-      .sort()) {
-      await db.exec(await readFile(`${dir}/${file}`, 'utf8'));
+      .sort();
+    for (let pass = 0; pass < 2; pass++) {
+      for (const file of migrations) {
+        await db.exec(await readFile(`${dir}/${file}`, 'utf8'));
+      }
+      if (pass === 0) {
+        await db.exec(`
+          INSERT INTO worker_usage(bucket, used) VALUES ('fixture', 42);
+          UPDATE worker_state SET pending_run = 'run-1', previous_deployment = 'deploy-1';
+        `);
+      }
     }
+    assert.deepEqual(
+      (
+        await db.query(
+          'SELECT pending_run, previous_deployment FROM worker_state',
+        )
+      ).rows,
+      [{ pending_run: 'run-1', previous_deployment: 'deploy-1' }],
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT used::int FROM worker_usage WHERE bucket = 'fixture'",
+        )
+      ).rows,
+      [{ used: 42 }],
+    );
+    await db.exec(
+      'UPDATE worker_state SET pending_run = NULL, previous_deployment = NULL',
+    );
     await db.exec('DELETE FROM sources WHERE id <> 1');
     let reads = 0;
     let closes = 0;

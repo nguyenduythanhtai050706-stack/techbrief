@@ -61,9 +61,9 @@
 
 **Giao diện** — Tạo `api/src/database/pool-config.ts` với `poolConfig(config: ConfigService): PoolConfig`. Tạo `api/src/database/migrations/009_worker_state.sql` cho `worker_usage(bucket text primary key, used bigint)` và một hàng `worker_state` chứa `pending_run`, `previous_deployment`.
 
-- [ ] Viết `api/src/database/pool-config.spec.ts` kiểm tra production thiếu URL, host giả kết thúc sai, TLS yếu phải throw. Kỳ vọng `expect(options.max).toBe(2)`. Thêm test chạy migration hai lần trong `api/test/worker-smoke.ts`, kiểm tra không mất cờ và số đã dùng. Chạy `pnpm --dir apps/api test --runInBand pool-config` để thấy thiếu hàm.
-- [ ] Nối factory vào `api/src/database/database.module.ts`. Production chỉ nhận PostgreSQL trực tiếp trên host con `.neon.tech` với `sslmode=verify-full`. Giới hạn 10 giây kết nối, 30 giây truy vấn. Thử lại kết nối ban đầu một lần sau 2 giây. Thêm migration vào `api/src/database/migrate.ts`, lọc lỗi, giữ CLI `db:migrate`. Mở rộng `smoke:worker` đã đăng ký ở bước 3.3.
-- [ ] Chạy lại test, `pnpm --dir apps/api smoke:worker`, `smoke:categories`, `smoke:briefs` và build. Tất cả phải qua trên DB tạm. Commit `feat: configure Neon and persistent worker state`.
+- [x] Viết `api/src/database/pool-config.spec.ts` kiểm tra production thiếu URL, host giả kết thúc sai, TLS yếu phải throw. Kỳ vọng `expect(options.max).toBe(2)`. Thêm test chạy migration hai lần trong `api/test/worker-smoke.ts`, kiểm tra không mất cờ và số đã dùng. Chạy `pnpm --dir apps/api test --runInBand pool-config` để thấy thiếu hàm.
+- [x] Nối factory vào `api/src/database/database.module.ts`. Production chỉ nhận PostgreSQL trực tiếp trên host con `.neon.tech` với `sslmode=verify-full`. Giới hạn 10 giây kết nối, 30 giây truy vấn. Thử lại kết nối ban đầu một lần sau 2 giây. Thêm migration vào `api/src/database/migrate.ts`, lọc lỗi, giữ CLI `db:migrate`. Mở rộng `smoke:worker` đã đăng ký ở bước 3.3.
+- [x] Chạy lại test, `pnpm --dir apps/api smoke:worker`, `smoke:categories`, `smoke:briefs` và build. Tất cả phải qua trên DB tạm. Commit `feat: configure Neon and persistent worker state`.
 
 ### 4.2 Giới hạn theo lượt và theo ngày
 

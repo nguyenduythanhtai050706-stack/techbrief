@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Pool } from 'pg';
 import { POSTGRES_POOL } from './database.constants';
 import { DatabaseService } from './database.service';
+import { checkConnection, poolConfig } from './pool-config';
 
 @Module({
   imports: [ConfigModule],
@@ -10,17 +11,19 @@ import { DatabaseService } from './database.service';
     {
       provide: POSTGRES_POOL,
       inject: [ConfigService],
-      useFactory: (config: ConfigService): Pool =>
-        new Pool({
-          host: config.get<string>('POSTGRES_HOST', 'localhost'),
-          port: Number(config.get<string>('POSTGRES_PORT', '5432')),
-          database: config.get<string>('POSTGRES_DB', 'techbrief'),
-          user: config.get<string>('POSTGRES_USER', 'techbrief'),
-          password: config.get<string>(
-            'POSTGRES_PASSWORD',
-            'techbrief_dev_password',
-          ),
-        }),
+      useFactory: async (config: ConfigService): Promise<Pool> => {
+        const pool = new Pool(poolConfig(config));
+        pool.on('error', () => console.warn('DATABASE_IDLE_CONNECTION_ERROR'));
+        if (config.get('NODE_ENV') === 'production') {
+          try {
+            await checkConnection(pool);
+          } catch (error) {
+            await pool.end();
+            throw error;
+          }
+        }
+        return pool;
+      },
     },
     DatabaseService,
   ],
