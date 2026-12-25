@@ -8,7 +8,7 @@
 
 **Công nghệ** — Node.js 24, pnpm 11.20.0, NestJS, pg, PGlite, Jest, Gemini 3.5 Flash-Lite, React, Vite, Wrangler.
 
-**Thiết kế** — Đọc [Day 18 — Kiến trúc, hạn mức và phục hồi](../specs/day-18-deploy-free-design.md) trước khi làm. Đây là kế hoạch bước 2, các ô bên dưới chưa được thực hiện.
+**Thiết kế** — Đọc [Day 18 — Kiến trúc, hạn mức và phục hồi](../specs/day-18-deploy-free-design.md) trước khi làm. Các ô đã đánh dấu ghi nhận công việc đã kiểm tra.
 
 ## Ràng buộc chung
 
@@ -33,9 +33,9 @@
 
 **Kiến thức** — Jest có thể chạy được trong khi kiểm tra kiểu toàn bộ project vẫn lỗi. Build Nest hiện loại file test khỏi phạm vi biên dịch.
 
-- [ ] Chạy `pnpm --dir apps/api exec tsc --noEmit --incremental false` và `pnpm --dir apps/api smoke:categories`. Đối chiếu 6 lỗi TS2345 đã ghi nhận.
-- [ ] Trong `api/src/articles/article-deduplicator.spec.ts` và `api/test/categories-smoke.ts`, thêm `sourceText: null` và `sourceTextKind: 'unavailable'` cho các preview chưa có bằng chứng. Giữ kiểu bắt buộc ở production.
-- [ ] Chạy lại hai lệnh. Cả hai phải thoát 0. Chạy `pnpm --dir apps/api test --runInBand article-deduplicator` và `pnpm --dir apps/api build`. Commit `test: align RSS fixtures with evidence fields`.
+- [x] Chạy `pnpm --dir apps/api exec tsc --noEmit --incremental false` và `pnpm --dir apps/api smoke:categories`. Đối chiếu 6 lỗi TS2345 đã ghi nhận.
+- [x] Trong `api/src/articles/article-deduplicator.spec.ts` và `api/test/categories-smoke.ts`, thêm `sourceText: null` và `sourceTextKind: 'unavailable'` cho các preview chưa có bằng chứng. Giữ kiểu bắt buộc ở production.
+- [x] Chạy lại hai lệnh. Cả hai phải thoát 0. Chạy `pnpm --dir apps/api test --runInBand article-deduplicator` và `pnpm --dir apps/api build`. Commit `test: align RSS fixtures with evidence fields`.
 
 ### 3.2 Loại bỏ Redis
 
