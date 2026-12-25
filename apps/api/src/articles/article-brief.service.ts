@@ -9,6 +9,7 @@ export interface BriefRunResult {
   processed: number;
   failed: number;
   error?: string;
+  requests?: number;
 }
 
 @Injectable()
@@ -25,21 +26,24 @@ export class ArticleBriefService {
       return { status: 'disabled', processed: 0, failed: 0 };
     if (this.running) return { status: 'busy', processed: 0, failed: 0 };
     this.running = true;
+    const initialRequests = this.gemini.requests;
     const result: BriefRunResult = {
       status: 'completed',
       processed: 0,
       failed: 0,
     };
     try {
-      for (let index = 0; index < Math.min(20, Math.max(0, limit)); index++) {
+      for (let index = 0; index < Math.min(10, Math.max(0, limit)); index++) {
         const token = randomUUID();
+        // Leave 10 seconds of the two-minute claim for validation and persistence.
+        const deadline = Date.now() + 110_000;
         const input = await this.repository.claim(token);
         if (!input) break;
         try {
           const packet = await this.evidence.create(input.id, input.title);
           if (packet.chunks.length === 0)
             throw new Error('INVALID_BRIEF_EVIDENCE');
-          const brief = await this.gemini.generateV2(packet);
+          const brief = await this.gemini.generateV2(packet, deadline);
           if (
             await this.repository.save(input, token, this.gemini.model, brief)
           ) {
@@ -48,7 +52,7 @@ export class ArticleBriefService {
         } catch (error: unknown) {
           const message = error instanceof Error ? error.message : '';
           const code =
-            /^(GEMINI_HTTP_\d{3}|GEMINI_UNAVAILABLE|GEMINI_KEY_MISSING|INVALID_BRIEF|INVALID_BRIEF_EVIDENCE)$/.test(
+            /^(GEMINI_HTTP_\d{3}|GEMINI_QUOTA_LIMIT|GEMINI_UNAVAILABLE|GEMINI_KEY_MISSING|INVALID_BRIEF|INVALID_BRIEF_EVIDENCE)$/.test(
               message,
             )
               ? message
@@ -62,6 +66,7 @@ export class ArticleBriefService {
             break;
         }
       }
+      result.requests = this.gemini.requests - initialRequests;
       return result;
     } finally {
       this.running = false;

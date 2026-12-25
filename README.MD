@@ -92,8 +92,10 @@ database may contain fixture content until real sources are registered.
 
 ## API development
 
-The API lives in `apps/api` and reads its local connection settings from the
-root `.env` file. Install dependencies and start the API in development mode:
+The API runs from `apps/api`. Nest loads `apps/api/.env` or environment
+variables. Compose reads the root `.env`. When overriding the default
+local database settings, keep both environments in sync. Install
+dependencies and start the API in development mode:
 
 ```powershell
 pnpm --dir apps/api install
@@ -125,6 +127,42 @@ Available endpoints:
   or `404` when it does not exist.
 
 Article reads query PostgreSQL directly.
+
+## Database and AI limits
+
+Run `pnpm --dir apps/api db:migrate` before using the worker, including
+after upgrading an existing database. Migration 009 adds persistent usage
+counters and a release status row. Reapplying it preserves both.
+
+Local commands use `POSTGRES_*`. With `NODE_ENV=production`, both migration
+and ingestion require a direct Neon `DATABASE_URL` with
+[`sslmode=verify-full`](https://neon.com/docs/connect/connect-securely).
+Keep this URL and `GEMINI_API_KEY` in GitHub Secrets. Use a dedicated
+Free Tier project without billing. Never use a `VITE_` prefix for secrets.
+
+For summaries, set `GEMINI_API_KEY` and three positive integer limits in
+`apps/api/.env` locally or in the worker environment. Check your project's
+[active Gemini limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+before choosing these values.
+
+| Variable | Controls |
+| --- | --- |
+| `GEMINI_RPM` | Requests per minute, spaced evenly in the running process |
+| `GEMINI_TPM` | Input tokens per minute, conservatively estimated using UTF-8 request bytes over the last 60 seconds |
+| `GEMINI_RPD` | Daily requests stored in PostgreSQL, reset at midnight Pacific time |
+
+Missing or invalid limits disable AI, including locally. RSS stays available.
+Production uses `gemini-3.5-flash-lite`. Each batch handles at most ten
+articles. Each request, including a length repair, consumes a daily slot
+before it is sent. Failed attempts keep their slots. A 429 stops the batch.
+Minute limits are process-local. Run one worker at a time and avoid
+back-to-back restarts or sharing its project with other apps.
+
+The worker stops before ingestion if a release is pending, database size
+reaches 800 MB, or 200 starts have been reserved for the UTC month.
+Manual runs count too. These application limits do not measure provider
+egress or total project storage. Check the [Neon dashboard](https://console.neon.tech/)
+for actual usage.
 
 ## Run a single ingestion
 

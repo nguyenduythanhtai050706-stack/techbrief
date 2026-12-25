@@ -2,7 +2,12 @@ import { strict as assert } from 'node:assert';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { GeminiQuotaService } from '../src/articles/gemini-quota.service';
 import { POSTGRES_POOL } from '../src/database/database.constants';
+import { DatabaseService } from '../src/database/database.service';
+import { UsageService } from '../src/database/usage.service';
+import type { Pool } from 'pg';
 import { createFeedParser } from '../src/ingestion/feed-parser';
 import { RSS_PARSER } from '../src/ingestion/ingestion.constants';
 import { GeminiBriefService } from '../src/articles/gemini-brief.service';
@@ -71,6 +76,49 @@ async function run() {
         closes++;
       },
     };
+    const usage = new UsageService(
+      new DatabaseService(pool as unknown as Pool),
+    );
+    assert.equal(await usage.reserve('oversize', 201, 200), false);
+    assert.deepEqual(
+      (await db.query("SELECT * FROM worker_usage WHERE bucket='oversize'"))
+        .rows,
+      [],
+    );
+    const race = await Promise.all([
+      usage.reserve('race', 1, 1),
+      usage.reserve('race', 1, 1),
+    ]);
+    assert.equal(race.filter(Boolean).length, 1);
+    const limits = new ConfigService({
+      GEMINI_RPM: '5',
+      GEMINI_TPM: '5000',
+      GEMINI_RPD: '1',
+    });
+    await new GeminiQuotaService(limits, usage).acquire(
+      'fixture',
+      Date.now() + 110_000,
+    );
+    await assert.rejects(
+      new GeminiQuotaService(limits, usage).acquire(
+        'second process',
+        Date.now() + 110_000,
+      ),
+      /GEMINI_QUOTA_LIMIT/,
+    );
+    const month = new Date('2026-03-01T00:00:00Z');
+    assert.equal(await usage.reserveRebuild(160_000_000, month), true);
+    assert.equal(await usage.reserveRebuild(40_000_001, month), false);
+    assert.equal(await usage.reserveRebuild(40_000_000, month), true);
+    assert.equal(await usage.reserveRebuild(1, month), false);
+    assert.equal(await usage.reserve('worker:2026-03', 199, 200), true);
+    assert.equal(await usage.startWorker(month), 'ok');
+    assert.equal(await usage.startWorker(month), 'WORKER_LIMIT');
+    assert.equal(
+      await usage.startWorker(new Date('2026-04-01T00:00:00Z')),
+      'ok',
+    );
+    await db.exec("DELETE FROM worker_usage WHERE bucket LIKE 'worker:%'");
     for (const mode of ['bootstrap', 'refresh'] as const) {
       const context = await Test.createTestingModule({
         imports: [WorkerModule],
@@ -96,7 +144,7 @@ async function run() {
       1,
     );
     console.log(
-      'Worker smoke passed: two runs, one article, one source association, both pools closed.',
+      'Worker smoke passed: repeatable migrations, persisted quota, two runs, one article, one source association, both pools closed.',
     );
   } finally {
     await db.close();

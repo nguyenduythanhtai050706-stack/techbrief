@@ -37,6 +37,7 @@ function setup() {
   };
   const gemini = {
     enabled: true,
+    requests: 0,
     model: 'test-model',
     generateV2: jest.fn().mockResolvedValue(brief),
   };
@@ -54,6 +55,22 @@ function setup() {
   };
 }
 describe('ArticleBriefService', () => {
+  it('processes at most ten articles even if the caller requests more', async () => {
+    const { service, repository } = setup();
+    repository.claim.mockReset().mockResolvedValue(input);
+    await expect(service.run(50)).resolves.toMatchObject({ processed: 10 });
+    expect(repository.claim).toHaveBeenCalledTimes(10);
+  });
+
+  it('defers a locally limited request and preserves previous translations', async () => {
+    const { service, gemini, repository } = setup();
+    gemini.generateV2.mockRejectedValue(new Error('GEMINI_QUOTA_LIMIT'));
+    await expect(service.run()).resolves.toMatchObject({
+      error: 'GEMINI_QUOTA_LIMIT',
+    });
+    expect(repository.claim).toHaveBeenCalledTimes(1);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
   it('stores a brief with the matching claim', async () => {
     const { service, gemini, repository } = setup();
     await expect(service.run()).resolves.toMatchObject({
@@ -66,7 +83,7 @@ describe('ArticleBriefService', () => {
       'test-model',
       brief,
     );
-    expect(gemini.generateV2).toHaveBeenCalledWith(packet);
+    expect(gemini.generateV2).toHaveBeenCalledWith(packet, expect.any(Number));
   });
   it('does not call AI if no pending rows exist', async () => {
     const { service, repository, gemini } = setup();

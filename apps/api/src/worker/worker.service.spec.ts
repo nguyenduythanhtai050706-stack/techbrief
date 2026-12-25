@@ -10,10 +10,25 @@ function setup(successfulSources: number, totalItems: number, error?: string) {
       ...(error ? [{ status: 'error', error: { code: error } }] : []),
     ],
   });
-  return { worker: new WorkerService({ run } as never), run };
+  const startWorker = jest.fn().mockResolvedValue('ok');
+  return {
+    worker: new WorkerService({ run } as never, { startWorker } as never),
+    run,
+    startWorker,
+  };
 }
 
 describe('WorkerService', () => {
+  it.each(['WORKER_LIMIT', 'STORAGE_LIMIT', 'RELEASE_PENDING'])(
+    'skips RSS and AI when blocked by %s',
+    async (code) => {
+      const { worker, run, startWorker } = setup(1, 1);
+      startWorker.mockResolvedValue(code);
+      await expect(worker.run('refresh')).rejects.toThrow(code);
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(['bootstrap', 'refresh'] as const)(
     '%s runs ingestion once even if one feed is unavailable',
     async (mode) => {
@@ -40,6 +55,24 @@ describe('WorkerService', () => {
     await expect(
       setup(1, 1, 'PERSIST_FAILED').worker.run('refresh'),
     ).rejects.toThrow('PERSIST_FAILED');
+  });
+
+  it('stops on an internal brief failure but tolerates a provider quota error', async () => {
+    const { worker, run } = setup(1, 1);
+    const result = {
+      summary: { successfulSources: 1, totalItems: 1, failedSources: 0 },
+      sources: [{ status: 'ok', insertedItems: 1, duplicateItems: 0 }],
+    };
+    run.mockResolvedValueOnce({
+      ...result,
+      enrichment: { status: 'partial', error: 'BRIEF_FAILED' },
+    });
+    run.mockResolvedValueOnce({
+      ...result,
+      enrichment: { status: 'partial', error: 'GEMINI_HTTP_429' },
+    });
+    await expect(worker.run('refresh')).rejects.toThrow('BRIEF_FAILED');
+    await expect(worker.run('refresh')).resolves.toBeUndefined();
   });
 
   it('does not ingest or call Gemini for rebuild', async () => {

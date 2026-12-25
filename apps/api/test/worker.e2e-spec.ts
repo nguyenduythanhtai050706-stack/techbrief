@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { AppModule } from '../src/app.module';
 import { POSTGRES_POOL } from '../src/database/database.constants';
+import { UsageService } from '../src/database/usage.service';
 import { IngestionService } from '../src/ingestion/ingestion.service';
 import { WorkerModule } from '../src/worker/worker.module';
 import { runWorker } from '../src/worker';
@@ -15,6 +16,8 @@ describe('worker lifecycle', () => {
     const context = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(POSTGRES_POOL)
       .useValue(pool)
+      .overrideProvider(UsageService)
+      .useValue({ startWorker: () => Promise.resolve('ok') })
       .compile();
     await context.init();
     expect(() => context.get(SchedulerRegistry)).toThrow();

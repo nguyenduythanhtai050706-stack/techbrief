@@ -4,6 +4,7 @@ import { Pool } from 'pg';
 import { POSTGRES_POOL } from './database.constants';
 import { DatabaseService } from './database.service';
 import { checkConnection, poolConfig } from './pool-config';
+import { UsageService } from './usage.service';
 
 @Module({
   imports: [ConfigModule],
@@ -26,7 +27,8 @@ import { checkConnection, poolConfig } from './pool-config';
       },
     },
     DatabaseService,
+    UsageService,
   ],
-  exports: [DatabaseService],
+  exports: [DatabaseService, UsageService],
 })
 export class DatabaseModule {}

@@ -9,6 +9,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ArticleBriefRepository } from './article-brief.repository';
 import { ArticleBriefService } from './article-brief.service';
 import { GeminiBriefService } from './gemini-brief.service';
+import { GeminiQuotaService } from './gemini-quota.service';
 import { ArticleEvidenceService } from './article-evidence.service';
 
 @Module({
@@ -18,6 +19,7 @@ import { ArticleEvidenceService } from './article-evidence.service';
     ArticleBriefRepository,
     ArticleBriefService,
     GeminiBriefService,
+    GeminiQuotaService,
     ArticleEvidenceService,
     ArticleDeduplicator,
     ArticlesRepository,
