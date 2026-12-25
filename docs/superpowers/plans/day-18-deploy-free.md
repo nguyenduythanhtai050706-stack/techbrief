@@ -50,10 +50,10 @@
 
 **Giao diện** — Tạo `api/src/worker/worker.module.ts`, `worker.service.ts`, `api/src/worker.ts`. Entry gọi `WorkerService.run(mode: 'bootstrap' | 'refresh' | 'rebuild'): Promise<void>`. Lệnh `pnpm --dir apps/api worker` chạy `node dist/worker.js`. Chỉ bật workflow sau khi đã nối exporter ở bước 5.
 
-- [ ] Viết `api/src/worker/worker.service.spec.ts` và `api/test/worker.e2e-spec.ts`. Dùng DB tạm và mock mạng. Kiểm tra `expect(ingestion.run).toHaveBeenCalledTimes(1)`, không có scheduler, context đóng khi lỗi, 0 nguồn hoặc `PERSIST_FAILED` phải reject. Một nguồn mạng lỗi và nguồn khác có bài vẫn đạt. Rebuild không gọi ingestion.
-- [ ] Chạy `pnpm --dir apps/api test --runInBand worker` và `pnpm --dir apps/api test:e2e --runInBand worker`. Xác nhận chưa có module.
-- [ ] Di chuyển provider scheduler từ `api/src/ingestion/ingestion.module.ts` sang `api/src/app.module.ts`. Worker chỉ import Config, Database, Ingestion và các provider cần xuất. Cấu hình script trong `api/package.json`. Xử lý lỗi bằng mã an toàn và exit code 1, đóng context trong finally. Trong `api/src/ingestion/feed-reader.service.ts` và test cùng tên, chỉ thử lại lỗi mạng tạm thời một lần sau 2 giây, giữ timeout parser 10 giây.
-- [ ] Chạy lại hai nhóm test, toàn bộ API test, e2e và build. Xác minh API local vẫn có scheduler khi bật. Commit `feat: run ingestion in a one-shot Nest context`. **Dừng duyệt bước 3.**
+- [x] Viết `api/src/worker/worker.service.spec.ts` và `api/test/worker.e2e-spec.ts`. Chạy PGlite riêng qua `pnpm --dir apps/api smoke:worker` với XML mẫu để Jest không cần bật VM Modules thử nghiệm. Kiểm tra `expect(ingestion.run).toHaveBeenCalledTimes(1)`, không có scheduler, context đóng khi lỗi, 0 nguồn hoặc `PERSIST_FAILED` phải reject. Một nguồn mạng lỗi và nguồn khác có bài vẫn đạt. Rebuild không gọi ingestion.
+- [x] Chạy `pnpm --dir apps/api test --runInBand worker` và `pnpm --dir apps/api test:e2e --runInBand worker`. Xác nhận chưa có module.
+- [x] Di chuyển provider scheduler từ `api/src/ingestion/ingestion.module.ts` sang `api/src/app.module.ts`. Worker chỉ import Config, Database, Ingestion và các provider cần xuất. Cấu hình script trong `api/package.json`. Xử lý lỗi bằng mã an toàn và exit code 1, đóng context trong finally. Trong `api/src/ingestion/feed-reader.service.ts` và test cùng tên, chỉ thử lại lỗi mạng tạm thời một lần sau 2 giây, giữ timeout parser 10 giây.
+- [x] Chạy lại hai nhóm test, toàn bộ API test, e2e và build. Xác minh API local vẫn có scheduler khi bật. Commit `feat: run ingestion in a one-shot Nest context`. **Dừng duyệt bước 3.**
 
 ## Bước 4 — Neon và ngân sách Gemini
 
@@ -62,7 +62,7 @@
 **Giao diện** — Tạo `api/src/database/pool-config.ts` với `poolConfig(config: ConfigService): PoolConfig`. Tạo `api/src/database/migrations/009_worker_state.sql` cho `worker_usage(bucket text primary key, used bigint)` và một hàng `worker_state` chứa `pending_run`, `previous_deployment`.
 
 - [ ] Viết `api/src/database/pool-config.spec.ts` kiểm tra production thiếu URL, host giả kết thúc sai, TLS yếu phải throw. Kỳ vọng `expect(options.max).toBe(2)`. Thêm test chạy migration hai lần trong `api/test/worker-smoke.ts`, kiểm tra không mất cờ và số đã dùng. Chạy `pnpm --dir apps/api test --runInBand pool-config` để thấy thiếu hàm.
-- [ ] Nối factory vào `api/src/database/database.module.ts`. Production chỉ nhận PostgreSQL trực tiếp trên host con `.neon.tech` với `sslmode=verify-full`. Giới hạn 10 giây kết nối, 30 giây truy vấn. Thử lại kết nối ban đầu một lần sau 2 giây. Thêm migration vào `api/src/database/migrate.ts`, lọc lỗi, giữ CLI `db:migrate`. Đăng ký `smoke:worker` tại `api/package.json`.
+- [ ] Nối factory vào `api/src/database/database.module.ts`. Production chỉ nhận PostgreSQL trực tiếp trên host con `.neon.tech` với `sslmode=verify-full`. Giới hạn 10 giây kết nối, 30 giây truy vấn. Thử lại kết nối ban đầu một lần sau 2 giây. Thêm migration vào `api/src/database/migrate.ts`, lọc lỗi, giữ CLI `db:migrate`. Mở rộng `smoke:worker` đã đăng ký ở bước 3.3.
 - [ ] Chạy lại test, `pnpm --dir apps/api smoke:worker`, `smoke:categories`, `smoke:briefs` và build. Tất cả phải qua trên DB tạm. Commit `feat: configure Neon and persistent worker state`.
 
 ### 4.2 Giới hạn theo lượt và theo ngày

@@ -83,27 +83,44 @@ function getImageUrl(item: ParsedFeedItem): string | null {
 export class FeedReaderService {
   constructor(@Inject(RSS_PARSER) private readonly parser: FeedParser) {}
 
-  async read(url: string): Promise<FeedReadResult> {
-    let feed: Awaited<ReturnType<FeedParser['parseURL']>>;
-
+  private async fetchFeed(
+    url: string,
+    retry = true,
+  ): ReturnType<FeedParser['parseURL']> {
     try {
-      feed = await this.parser.parseURL(url);
+      return await this.parser.parseURL(url);
     } catch (error: unknown) {
-      const errorCode = (error as { code?: string }).code;
-
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      // rss-parser reports HTTP failures and its own timer only via message.
+      const message = error instanceof Error ? error.message : '';
+      const transient =
+        [
+          'EAI_AGAIN',
+          'ETIMEDOUT',
+          'ECONNREFUSED',
+          'ECONNRESET',
+          'UND_ERR_CONNECT_TIMEOUT',
+        ].includes(code ?? '') ||
+        /^Request timed out after \d+ms$/.test(message) ||
+        /^Status code (408|500|502|503|504)$/.test(message);
+      if (transient && retry) {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        return this.fetchFeed(url, false);
+      }
       if (
-        errorCode === 'ENOTFOUND' ||
-        errorCode === 'ETIMEDOUT' ||
-        errorCode === 'ECONNREFUSED' ||
-        errorCode === 'ECONNRESET' ||
-        errorCode === 'UND_ERR_CONNECT_TIMEOUT'
+        transient ||
+        code === 'ENOTFOUND' ||
+        /^Status code \d{3}$/.test(message)
       ) {
         throw new FeedReaderError('FETCH_FAILED');
       }
 
       throw new FeedReaderError('PARSE_FAILED');
     }
+  }
 
+  async read(url: string): Promise<FeedReadResult> {
+    const feed = await this.fetchFeed(url);
     if (!Array.isArray(feed.items)) {
       throw new FeedReaderError('INVALID_FEED');
     }

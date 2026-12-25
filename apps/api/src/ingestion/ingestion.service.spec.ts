@@ -305,6 +305,5 @@ describe('IngestionService', () => {
         },
       ],
     });
-
   });
 });

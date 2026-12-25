@@ -38,9 +38,7 @@ describe('ArticlesQueryService', () => {
       .mockResolvedValueOnce({ items: [], totalItems: 0 });
     const service = new ArticlesQueryService(repository as never);
 
-    await expect(
-      service.list({ page: 1, limit: 20 } as ListArticlesDto),
-    ).resolves.toEqual(page);
+    await expect(service.list({ page: 1, limit: 20 })).resolves.toEqual(page);
     expect(repository.list).toHaveBeenCalledWith({
       page: 1,
       limit: 20,
@@ -48,9 +46,10 @@ describe('ArticlesQueryService', () => {
       from: null,
       to: null,
     });
-    await expect(
-      service.list({ page: 1, limit: 20 } as ListArticlesDto),
-    ).resolves.toMatchObject({ items: [], totalPages: 0 });
+    await expect(service.list({ page: 1, limit: 20 })).resolves.toMatchObject({
+      items: [],
+      totalPages: 0,
+    });
     expect(repository.list).toHaveBeenCalledTimes(2);
   });
 
@@ -93,7 +92,7 @@ describe('ArticlesQueryService', () => {
         limit: 20,
         from: '2026-08-02T00:00:00.000Z',
         to: '2026-08-01T00:00:00.000Z',
-      } as ListArticlesDto),
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(repository.list).not.toHaveBeenCalled();
   });

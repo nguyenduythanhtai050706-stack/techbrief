@@ -126,6 +126,25 @@ Available endpoints:
 
 Article reads query PostgreSQL directly.
 
+## Run a single ingestion
+
+After migrating PostgreSQL, run the worker from the repository root.
+It writes to the configured database and can use Gemini quota when a key
+is configured. It starts no HTTP listener or internal cron job.
+
+```powershell
+pnpm --dir apps/api build
+pnpm --dir apps/api worker refresh
+```
+
+The worker exits with a failure code if no feed supplies usable items or
+any source fails to persist. A failed feed can be skipped when another
+feed returns items. To exercise two runs against a temporary in-memory
+database with a local RSS fixture and Gemini disabled, run
+`pnpm --dir apps/api smoke:worker`.
+
+## Local HTTP scheduler
+
 Scheduled ingestion is enabled by default and shares the same ingestion service
 as `POST /ingestion/run`:
 
