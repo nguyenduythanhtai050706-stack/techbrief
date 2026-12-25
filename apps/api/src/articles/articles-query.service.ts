@@ -3,7 +3,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ArticlesCacheService } from './articles-cache.service';
 import { ArticlesRepository } from './articles.repository';
 import { ListArticlesDto } from './dto/list-articles.dto';
 import type {
@@ -14,10 +13,7 @@ import type {
 
 @Injectable()
 export class ArticlesQueryService {
-  constructor(
-    private readonly repository: ArticlesRepository,
-    private readonly cache: ArticlesCacheService,
-  ) {}
+  constructor(private readonly repository: ArticlesRepository) {}
 
   async list(dto: ListArticlesDto): Promise<ArticleListPage> {
     const query = this.normalizeListQuery(dto);
@@ -29,11 +25,8 @@ export class ArticlesQueryService {
       throw new BadRequestException('from must not be later than to');
     }
 
-    const cached = await this.cache.getList(query);
-    if (cached) return cached;
-
     const result = await this.repository.list(query);
-    const page: ArticleListPage = {
+    return {
       items: result.items,
       page: query.page,
       limit: query.limit,
@@ -44,18 +37,12 @@ export class ArticlesQueryService {
           : Math.ceil(result.totalItems / query.limit),
       nextCursor: null,
     };
-    await this.cache.setList(query, page);
-    return page;
   }
 
   async findOne(id: number): Promise<ArticleView> {
-    const cached = await this.cache.getDetail(id);
-    if (cached) return cached;
-
     const article = await this.repository.findById(id);
     if (!article) throw new NotFoundException(`Article ${id} was not found`);
 
-    await this.cache.setDetail(id, article);
     return article;
   }
 

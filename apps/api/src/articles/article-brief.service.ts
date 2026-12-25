@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { ArticleBriefRepository } from './article-brief.repository';
 import { GeminiBriefService } from './gemini-brief.service';
-import { ArticlesCacheService } from './articles-cache.service';
 import { ArticleEvidenceService } from './article-evidence.service';
 
 export interface BriefRunResult {
@@ -18,7 +17,6 @@ export class ArticleBriefService {
   constructor(
     private readonly repository: ArticleBriefRepository,
     private readonly gemini: GeminiBriefService,
-    private readonly cache: ArticlesCacheService,
     private readonly evidence: ArticleEvidenceService,
   ) {}
 
@@ -46,7 +44,6 @@ export class ArticleBriefService {
             await this.repository.save(input, token, this.gemini.model, brief)
           ) {
             result.processed++;
-            await this.cache.invalidateArticles();
           }
         } catch (error: unknown) {
           const message = error instanceof Error ? error.message : '';

@@ -9,7 +9,7 @@ and presents a source-linked daily brief readable in 1–3 minutes.
 
 TechBrief MVP is complete and runs locally. The current version includes an
 image-aware feed, EN/VI labels, theme controls, responsive layout, PostgreSQL
-persistence, Redis caching, RSS/Atom ingestion, cross-source deduplication, and
+persistence, RSS/Atom ingestion, cross-source deduplication, and
 scheduled ingestion.
 
 The project is currently optimized for project-based learning and personal
@@ -22,13 +22,12 @@ multi-process scheduling are future work.
 - NestJS
 - React + Vite
 - PostgreSQL
-- Redis
 - Docker
 - pnpm
 
 ## Local infrastructure
 
-TechBrief uses PostgreSQL and Redis for local development.
+TechBrief uses PostgreSQL for local development.
 
 1. Copy the environment template:
 
@@ -56,7 +55,7 @@ TechBrief uses PostgreSQL and Redis for local development.
 
 ## Run the MVP locally
 
-Start PostgreSQL and Redis first:
+Start PostgreSQL first:
 
 ```powershell
 docker compose up -d
@@ -87,14 +86,9 @@ docker compose down
 ## Completion boundary
 
 The MVP is considered complete when the application can be started locally,
-read articles from PostgreSQL through the API, use Redis for caching, ingest
+read articles from PostgreSQL through the API, ingest
 registered RSS/Atom sources, and render the feed in the web app. The current
 database may contain fixture content until real sources are registered.
-
-The next optional phase is public deployment using a free-tier static host for
-the web app, a free web service for the API, and managed free-tier PostgreSQL
-and Redis. That phase requires cloud environment variables, CORS configuration,
-and an external trigger for ingestion when the free API service is idle.
 
 ## API development
 
@@ -113,9 +107,9 @@ and retains provenance without overwriting the first-seen article metadata.
 
 Available endpoints:
 
-- `GET /health` checks PostgreSQL with `SELECT 1` and Redis with `PING`.
-  It returns `200` with `status: ok` when both are up, or `503` with
-  `status: degraded` when either dependency is down.
+- `GET /health` checks PostgreSQL with SELECT 1. It returns HTTP 200 when the
+  database responds and HTTP 503 otherwise. The response now contains only
+  the status and postgres fields. The redis field has been removed.
 - `GET /sources` returns sources ordered by newest first.
 - `POST /sources` accepts `{ "name": "...", "url": "https://..." }`.
   Duplicate URLs return `409 Conflict`.
@@ -130,9 +124,7 @@ Available endpoints:
 - `GET /articles/:id` returns one persisted article with full source provenance,
   or `404` when it does not exist.
 
-Article reads use a Redis read-through cache for 60 seconds. Invalid cache data
-or Redis failures fall back to PostgreSQL. Any manual or scheduled ingestion run
-with at least one successful source invalidates the article cache namespace.
+Article reads query PostgreSQL directly.
 
 Scheduled ingestion is enabled by default and shares the same ingestion service
 as `POST /ingestion/run`:
@@ -166,8 +158,6 @@ Invoke-RestMethod 'http://localhost:3000/articles?page=1&limit=20'
 Invoke-RestMethod 'http://localhost:3000/articles?sourceId=1&from=2026-08-01T00:00:00.000Z'
 Invoke-RestMethod 'http://localhost:3000/articles/1'
 ```
-
-Keep Redis running for cache reads and scheduler-related cache invalidation.
 
 ## Development note
 

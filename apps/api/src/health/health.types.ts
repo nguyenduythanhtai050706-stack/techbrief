@@ -4,7 +4,6 @@ export type HealthStatus = 'ok' | 'degraded';
 export interface HealthReport {
   status: HealthStatus;
   postgres: DependencyStatus;
-  redis: DependencyStatus;
 }
 
 export interface HealthCheckResult {

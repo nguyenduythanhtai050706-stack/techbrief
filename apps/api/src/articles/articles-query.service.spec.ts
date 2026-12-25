@@ -30,40 +30,34 @@ const createRepository = () => ({
   findById: jest.fn(),
 });
 
-const createCache = () => ({
-  getList: jest.fn(),
-  setList: jest.fn(),
-  getDetail: jest.fn(),
-  setDetail: jest.fn(),
-});
-
 describe('ArticlesQueryService', () => {
-  it('serves a cache hit using normalized optional filters', async () => {
+  it('reads fresh results on every request with normalized filters', async () => {
     const repository = createRepository();
-    const cache = createCache();
-    cache.getList.mockResolvedValue(page);
-    const service = new ArticlesQueryService(repository as never, cache as never);
+    repository.list
+      .mockResolvedValueOnce(page)
+      .mockResolvedValueOnce({ items: [], totalItems: 0 });
+    const service = new ArticlesQueryService(repository as never);
 
     await expect(
       service.list({ page: 1, limit: 20 } as ListArticlesDto),
-    ).resolves.toBe(page);
-    expect(cache.getList).toHaveBeenCalledWith({
+    ).resolves.toEqual(page);
+    expect(repository.list).toHaveBeenCalledWith({
       page: 1,
       limit: 20,
       sourceId: null,
       from: null,
       to: null,
     });
-    expect(repository.list).not.toHaveBeenCalled();
+    await expect(
+      service.list({ page: 1, limit: 20 } as ListArticlesDto),
+    ).resolves.toMatchObject({ items: [], totalPages: 0 });
+    expect(repository.list).toHaveBeenCalledTimes(2);
   });
 
-  it('queries and caches a page after a cache miss', async () => {
+  it('queries a filtered page and calculates total pages', async () => {
     const repository = createRepository();
     repository.list.mockResolvedValue({ items: [article], totalItems: 41 });
-    const cache = createCache();
-    cache.getList.mockResolvedValue(null);
-    cache.setList.mockResolvedValue(undefined);
-    const service = new ArticlesQueryService(repository as never, cache as never);
+    const service = new ArticlesQueryService(repository as never);
     const dto = {
       page: 2,
       limit: 20,
@@ -87,22 +81,11 @@ describe('ArticlesQueryService', () => {
       from: '2026-08-01T00:00:00.000Z',
       to: '2026-08-31T23:59:59.000Z',
     });
-    expect(cache.setList).toHaveBeenCalledWith(
-      {
-        page: 2,
-        limit: 20,
-        sourceId: 7,
-        from: '2026-08-01T00:00:00.000Z',
-        to: '2026-08-31T23:59:59.000Z',
-      },
-      expect.objectContaining({ totalPages: 3, nextCursor: null }),
-    );
   });
 
-  it('rejects an inverted date range before calling cache or repository', async () => {
+  it('rejects an inverted date range before calling repository', async () => {
     const repository = createRepository();
-    const cache = createCache();
-    const service = new ArticlesQueryService(repository as never, cache as never);
+    const service = new ArticlesQueryService(repository as never);
 
     await expect(
       service.list({
@@ -112,28 +95,25 @@ describe('ArticlesQueryService', () => {
         to: '2026-08-01T00:00:00.000Z',
       } as ListArticlesDto),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(cache.getList).not.toHaveBeenCalled();
     expect(repository.list).not.toHaveBeenCalled();
   });
 
-  it('serves an article detail from cache without querying the repository', async () => {
+  it('serves an article detail from the repository', async () => {
     const repository = createRepository();
-    const cache = createCache();
-    cache.getDetail.mockResolvedValue(article);
-    const service = new ArticlesQueryService(repository as never, cache as never);
+    repository.findById.mockResolvedValue(article);
+    const service = new ArticlesQueryService(repository as never);
 
     await expect(service.findOne(42)).resolves.toBe(article);
-    expect(repository.findById).not.toHaveBeenCalled();
+    expect(repository.findById).toHaveBeenCalledWith(42);
   });
 
   it('throws a not found exception for a missing article', async () => {
     const repository = createRepository();
     repository.findById.mockResolvedValue(null);
-    const cache = createCache();
-    cache.getDetail.mockResolvedValue(null);
-    const service = new ArticlesQueryService(repository as never, cache as never);
+    const service = new ArticlesQueryService(repository as never);
 
-    await expect(service.findOne(404)).rejects.toBeInstanceOf(NotFoundException);
-    expect(cache.setDetail).not.toHaveBeenCalled();
+    await expect(service.findOne(404)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });

@@ -6,7 +6,6 @@ import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { IngestionModule } from './ingestion/ingestion.module';
-import { RedisModule } from './redis/redis.module';
 import { SourcesModule } from './sources/sources.module';
 
 @Module({
@@ -16,7 +15,6 @@ import { SourcesModule } from './sources/sources.module';
     DatabaseModule,
     HealthModule,
     IngestionModule,
-    RedisModule,
     SourcesModule,
   ],
   controllers: [AppController],

@@ -35,7 +35,6 @@
     "class-validator": "^0.15.1",
     "cron": "^4.4.0",
     "pg": "^8.22.0",
-    "redis": "^6.2.0",
     "reflect-metadata": "^0.2.2",
     "rss-parser": "^3.13.0",
     "rxjs": "^7.8.1"

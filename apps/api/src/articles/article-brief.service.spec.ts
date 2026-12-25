@@ -40,24 +40,22 @@ function setup() {
     model: 'test-model',
     generateV2: jest.fn().mockResolvedValue(brief),
   };
-  const cache = { invalidateArticles: jest.fn() };
+
   const evidence = { create: jest.fn().mockResolvedValue(packet) };
   return {
     repository,
     gemini,
-    cache,
     evidence,
     service: new ArticleBriefService(
       repository as never,
       gemini as never,
-      cache as never,
       evidence as never,
     ),
   };
 }
 describe('ArticleBriefService', () => {
-  it('stores a brief and invalidates lists and detail', async () => {
-    const { service, gemini, cache, repository } = setup();
+  it('stores a brief with the matching claim', async () => {
+    const { service, gemini, repository } = setup();
     await expect(service.run()).resolves.toMatchObject({
       processed: 1,
       failed: 0,
@@ -69,7 +67,6 @@ describe('ArticleBriefService', () => {
       brief,
     );
     expect(gemini.generateV2).toHaveBeenCalledWith(packet);
-    expect(cache.invalidateArticles).toHaveBeenCalledTimes(1);
   });
   it('does not call AI if no pending rows exist', async () => {
     const { service, repository, gemini } = setup();

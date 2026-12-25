@@ -41,10 +41,10 @@
 
 **Giao diện** — Giữ `ArticlesQueryService.list(dto)`, `findOne(id)` và định dạng kết quả. `HealthReport` còn `status` và `postgres`.
 
-- [ ] Sửa các test cùng tên cho `api/src/health/health.service.ts`, `api/src/articles/articles-query.service.ts`, `article-brief.service.ts` và `api/src/ingestion/ingestion.service.ts`. Khởi tạo không truyền cache, kỳ vọng đọc repository trực tiếp hai lần, vẫn trả 404 khi thiếu và 503 khi PostgreSQL lỗi.
-- [ ] Chạy `pnpm --dir apps/api test --runInBand 'health.service|articles-query.service|article-brief.service|ingestion.service'`. Xác nhận test đỏ do phụ thuộc cache cũ.
-- [ ] Bỏ dependency trong các service trên, `api/src/health/health.types.ts`, `health.module.ts`, `api/src/app.module.ts` và `api/src/articles/articles.module.ts`. Bỏ `api/src/redis/`, `api/src/articles/articles-cache.service{,.spec}.ts`, package Redis và cấu hình tương ứng trong `api/package.json`, lockfile, `docker-compose.yml`, `.env.example`, `README.MD`. Không xóa volume trên máy.
-- [ ] Chạy lại test và build API. `git grep -i redis -- apps/api/src` không còn kết quả. Commit `refactor: remove Redis from article reads and ingestion`.
+- [x] Sửa các test cùng tên cho `api/src/health/health.service.ts`, `api/src/articles/articles-query.service.ts`, `article-brief.service.ts` và `api/src/ingestion/ingestion.service.ts`. Khởi tạo không truyền cache, kỳ vọng đọc repository trực tiếp hai lần, vẫn trả 404 khi thiếu và 503 khi PostgreSQL lỗi.
+- [x] Chạy `pnpm --dir apps/api test --runInBand 'health.service|articles-query.service|article-brief.service|ingestion.service'`. Xác nhận test đỏ do phụ thuộc cache cũ.
+- [x] Bỏ dependency trong các service trên, `api/src/health/health.types.ts`, `health.module.ts`, `api/src/app.module.ts` và `api/src/articles/articles.module.ts`. Bỏ `api/src/redis/`, `api/src/articles/articles-cache.service{,.spec}.ts`, package Redis và cấu hình tương ứng trong `api/package.json`, lockfile, `docker-compose.yml`, `.env.example`, `README.MD`. Không xóa volume trên máy.
+- [x] Chạy lại test và build API. `git grep -i redis -- apps/api/src` không còn kết quả. Commit `refactor: remove Redis from article reads and ingestion`.
 
 ### 3.3 Worker chạy một lần
 
