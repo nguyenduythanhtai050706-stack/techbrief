@@ -26,6 +26,6 @@ import { ArticleEvidenceService } from './article-evidence.service';
     ArticlePersistenceService,
     ArticlesQueryService,
   ],
-  exports: [ArticlePersistenceService, ArticleBriefService],
+  exports: [ArticlePersistenceService, ArticleBriefService, ArticlesRepository],
 })
 export class ArticlesModule {}

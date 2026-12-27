@@ -181,6 +181,19 @@ feed returns items. To exercise two runs against a temporary in-memory
 database with a local RSS fixture and Gemini disabled, run
 `pnpm --dir apps/api smoke:worker`.
 
+To export public JSON locally, set `SNAPSHOT_DIR` to a new directory
+under an existing parent, outside the repository. Run
+`pnpm --dir apps/api worker bootstrap` with no Pages origin for a first
+local export. For subsequent exports set `PAGES_ORIGIN` to the HTTPS
+project origin on pages.dev and use a fresh directory. `refresh` ingests
+feeds and reuses verified blocks. `rebuild` skips ingestion and reads
+every block from PostgreSQL. Both require a valid previous index.
+Production bootstrap requires the deploy job to confirm an empty project.
+
+For isolated browser tests, set `WORKER_FIXTURE_DIR` to a new absolute
+path before running `smoke:worker` to retain its 49 sample articles.
+Never publish this test directory.
+
 ## Local HTTP scheduler
 
 Scheduled ingestion is enabled by default and shares the same ingestion service

@@ -11,8 +11,15 @@ function setup(successfulSources: number, totalItems: number, error?: string) {
     ],
   });
   const startWorker = jest.fn().mockResolvedValue('ok');
+  const writeSnapshot = jest.fn().mockResolvedValue(undefined);
   return {
-    worker: new WorkerService({ run } as never, { startWorker } as never),
+    worker: new WorkerService(
+      { run } as never,
+      { startWorker } as never,
+      { writeSnapshot } as never,
+      { get: () => 'out' } as never,
+    ),
+    writeSnapshot,
     run,
     startWorker,
   };
@@ -32,9 +39,10 @@ describe('WorkerService', () => {
   it.each(['bootstrap', 'refresh'] as const)(
     '%s runs ingestion once even if one feed is unavailable',
     async (mode) => {
-      const { worker, run } = setup(1, 2, 'FETCH_FAILED');
+      const { worker, run, writeSnapshot } = setup(1, 2, 'FETCH_FAILED');
       await worker.run(mode);
       expect(run).toHaveBeenCalledTimes(1);
+      expect(writeSnapshot).toHaveBeenCalledWith(mode, 'out');
     },
   );
 
@@ -76,8 +84,10 @@ describe('WorkerService', () => {
   });
 
   it('does not ingest or call Gemini for rebuild', async () => {
-    const { worker, run } = setup(1, 1);
-    await expect(worker.run('rebuild')).rejects.toThrow('EXPORT_UNAVAILABLE');
+    const { worker, run, writeSnapshot, startWorker } = setup(1, 1);
+    await worker.run('rebuild');
+    expect(startWorker).toHaveBeenCalledTimes(1);
+    expect(writeSnapshot).toHaveBeenCalledWith('rebuild', 'out');
     expect(run).not.toHaveBeenCalled();
   });
 });

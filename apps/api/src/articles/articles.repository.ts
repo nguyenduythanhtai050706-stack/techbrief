@@ -30,9 +30,57 @@ interface StoryMatchRow extends ArticleRecord {
   title: string;
 }
 
+export interface ExportRow {
+  id: number;
+  categories: string[];
+  revision: string;
+}
+
+const exportIndex = `SELECT id, effective_categories AS categories,
+  (EXTRACT(EPOCH FROM GREATEST(created_at, last_seen_at, brief_generated_at))
+    * 1000000)::bigint::text AS revision FROM articles`;
+
 @Injectable()
 export class ArticlesRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  async listExportIndex(): Promise<ExportRow[]> {
+    const result = await this.database.query<ExportRow>(
+      exportIndex +
+        ' ORDER BY COALESCE(published_at, created_at) DESC, id DESC',
+    );
+    return result.rows;
+  }
+
+  private async estimateBytes(sql: string, values: unknown[]): Promise<number> {
+    // Include JSON keys and per-row overhead before moving data off Neon.
+    const result = await this.database.query<{ bytes: string }>(
+      `SELECT COALESCE(sum(octet_length(row_to_json(r)::text) + 64),0)::text AS bytes
+       FROM (${sql}) r`,
+      values,
+    );
+    return Number(result.rows[0].bytes);
+  }
+
+  estimateIndexBytes(): Promise<number> {
+    return this.estimateBytes(exportIndex, []);
+  }
+
+  private exportSelection(): string {
+    return this.articleSelect('WHERE article.id = ANY($1::int[])');
+  }
+
+  estimateArticleBytes(ids: number[]): Promise<number> {
+    return this.estimateBytes(this.exportSelection(), [ids]);
+  }
+
+  async listByIds(ids: number[]): Promise<ArticleView[]> {
+    const result = await this.database.query<ArticleViewRow>(
+      this.exportSelection() + ' ORDER BY article.id',
+      [ids],
+    );
+    return result.rows.map((row) => this.mapArticle(row));
+  }
 
   async list(
     query: ArticleListQuery,

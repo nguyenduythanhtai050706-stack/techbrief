@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert';
-import { readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
@@ -12,10 +14,14 @@ import { createFeedParser } from '../src/ingestion/feed-parser';
 import { RSS_PARSER } from '../src/ingestion/ingestion.constants';
 import { GeminiBriefService } from '../src/articles/gemini-brief.service';
 import { WorkerModule } from '../src/worker/worker.module';
+import { SnapshotService } from '../src/worker/snapshot.service';
+import { readBlock, readIndex } from '../src/worker/snapshot-format';
+import { ArticlesRepository } from '../src/articles/articles.repository';
 import { runWorker } from '../src/worker';
 
 async function run() {
   const db = await PGlite.create();
+  const temp = await mkdtemp(join(tmpdir(), 'worker-smoke-'));
   try {
     const dir = 'src/database/migrations';
     const migrations = (await readdir(dir))
@@ -123,6 +129,14 @@ async function run() {
       const context = await Test.createTestingModule({
         imports: [WorkerModule],
       })
+        .overrideProvider(ConfigService)
+        .useValue(
+          new ConfigService({
+            NODE_ENV: 'test',
+            SNAPSHOT_DIR: mode === 'bootstrap' ? join(temp, 'first') : '',
+            PAGES_PRODUCTION_ID: 'none',
+          }),
+        )
         .overrideProvider(POSTGRES_POOL)
         .useValue(pool)
         .overrideProvider(RSS_PARSER)
@@ -143,11 +157,63 @@ async function run() {
       (await db.query('SELECT article_id FROM article_sources')).rows.length,
       1,
     );
+    const readSnapshot = async (dir: string) =>
+      readIndex(JSON.parse(await readFile(join(dir, 'index.json'), 'utf8')));
+    assert.equal((await readSnapshot(join(temp, 'first'))).items.length, 1);
+    await db.exec(`
+      INSERT INTO articles (canonical_url,title,summary,published_at,categories)
+      SELECT 'https://example.test/story/'||n, 'TechBrief fixture '||n,
+        'Sample story for testing the static feed and article reader.',
+        '2030-01-01T12:00:00Z', CASE WHEN n%2=0 THEN '["AI","Products"]'::jsonb ELSE '["Technology"]'::jsonb END
+      FROM generate_series(2,49) n;
+      INSERT INTO article_sources(article_id,source_id,external_id)
+      SELECT id,1,'fixture-'||id FROM articles WHERE id>1;
+      UPDATE articles SET translations='{"en":{"title":"Static feed","summary":"A local preview."},"vi":{"title":"Bản tin tĩnh","summary":"Bản xem trước trên máy."}}'
+      WHERE id=49;
+    `);
+    const repository = new ArticlesRepository(
+      new DatabaseService(pool as unknown as Pool),
+    );
+    const snapshot = new SnapshotService(
+      repository,
+      usage,
+      new ConfigService({ PAGES_PRODUCTION_ID: 'none' }),
+    );
+    const directory = process.env.WORKER_FIXTURE_DIR || join(temp, 'fixture');
+    await snapshot.writeSnapshot('bootstrap', directory);
+    const index = await readSnapshot(directory);
+    assert.equal(index.items.length, 49);
+    assert.deepEqual(Object.keys(index.blocks), ['0', '1']);
+    assert.deepEqual(
+      index.items.slice(0, 2).map((item) => item.id),
+      [49, 48],
+    );
+    assert.deepEqual(index.items[1].categories, ['AI', 'Products']);
+    const block = readBlock(
+      JSON.parse(await readFile(join(directory, 'blocks', '1.json'), 'utf8')),
+      [index.items[0]],
+    );
+    assert.equal(block[0].id, 49);
+    assert.equal(block[0].translations?.vi.title, 'Bản tin tĩnh');
+    const revision = async () =>
+      (await repository.listExportIndex()).find((row) => row.id === 49)
+        ?.revision;
+    const before = await revision();
+    await db.exec(
+      "UPDATE articles SET last_seen_at=now()+interval '1 second' WHERE id=49",
+    );
+    const afterSource = await revision();
+    assert.notEqual(afterSource, before);
+    await db.exec(
+      "UPDATE articles SET brief_generated_at=now()+interval '2 seconds' WHERE id=49",
+    );
+    assert.notEqual(await revision(), afterSource);
     console.log(
-      'Worker smoke passed: repeatable migrations, persisted quota, two runs, one article, one source association, both pools closed.',
+      'Worker smoke passed: repeatable migrations, persisted quota, two runs, one article, one source association, both pools closed, 49 stories in two verified blocks.',
     );
   } finally {
     await db.close();
+    await rm(temp, { recursive: true, force: true });
   }
 }
 run().catch((error: unknown) => {

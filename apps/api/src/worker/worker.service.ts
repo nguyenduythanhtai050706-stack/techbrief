@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { SnapshotService } from './snapshot.service';
 import { UsageService, type WorkerBlock } from '../database/usage.service';
 import { IngestionService } from '../ingestion/ingestion.service';
 
@@ -25,14 +27,26 @@ export class WorkerService {
   constructor(
     private readonly ingestion: IngestionService,
     private readonly usage: UsageService,
+    private readonly snapshots: SnapshotService,
+    private readonly config: ConfigService,
   ) {}
 
   async run(mode: WorkerMode): Promise<void> {
-    if (mode === 'rebuild') throw new WorkerError('EXPORT_UNAVAILABLE');
-
-    const started = Date.now();
+    const directory = this.config.get<string>('SNAPSHOT_DIR')?.trim();
+    if (
+      !directory &&
+      (mode === 'rebuild' || this.config.get('NODE_ENV') === 'production')
+    ) {
+      throw new WorkerError('EXPORT_UNAVAILABLE');
+    }
     const status = await this.usage.startWorker();
     if (status !== 'ok') throw new WorkerError(status);
+    if (mode !== 'rebuild') await this.ingest(mode);
+    if (directory) await this.snapshots.writeSnapshot(mode, directory);
+  }
+
+  private async ingest(mode: WorkerMode): Promise<void> {
+    const started = Date.now();
     const { summary, sources, enrichment } = await this.ingestion.run();
     let inserted = 0;
     let duplicates = 0;
