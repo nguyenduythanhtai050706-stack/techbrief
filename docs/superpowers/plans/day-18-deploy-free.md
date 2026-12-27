@@ -115,8 +115,8 @@
 
 ### 7.1 Trước merge
 
-- [ ] Viết `DEPLOYMENT.md` ở gốc và liên kết từ `README.MD`. Ghi cách tạo Neon Free, Gemini Free, Pages Direct Upload production branch main, secrets và variables theo thiết kế, quyền token, domain `pages.dev` hoặc DNS tên miền có sẵn, migration, import giữ ID, vận hành, xoay khóa, kiểm tra quota, sao lưu, rollback và câu SQL mở khóa theo đúng run ID. Nếu giữ ID cũ, khôi phục bản sao vào Neon trống trước `migrate`, kiểm tra sequence, số bài và URL gốc theo ID trước `bootstrap`. Kiểm tra lại tài liệu nhà cung cấp và quota thật trước khi chốt.
-- [ ] Trên bản cài sạch, từng lệnh sau phải trả exit code 0. Dùng PostgreSQL tạm đã migrate cho smoke persistence, tắt scheduler nội bộ và không truyền khóa thật. Với PowerShell kiểm tra `$LASTEXITCODE` sau từng lệnh.
+- [x] Viết `DEPLOYMENT.md` ở gốc và liên kết từ `README.MD`. Ghi cách tạo Neon Free, Gemini Free, Pages Direct Upload production branch main, secrets và variables theo thiết kế, quyền token, domain `pages.dev` hoặc DNS tên miền có sẵn, migration, import giữ ID, vận hành, xoay khóa, kiểm tra quota, sao lưu, rollback và câu SQL mở khóa theo đúng run ID. Nếu giữ ID cũ, khôi phục bản sao vào Neon trống trước `migrate`, kiểm tra sequence, số bài và URL gốc theo ID trước `bootstrap`. Kiểm tra lại tài liệu nhà cung cấp và quota thật trước khi chốt.
+- [x] Trên bản cài sạch, từng lệnh sau phải trả exit code 0. Dùng PostgreSQL tạm đã migrate cho smoke persistence, tắt scheduler nội bộ và không truyền khóa thật. Với PowerShell kiểm tra `$LASTEXITCODE` sau từng lệnh.
 
 ~~~powershell
 pnpm install --frozen-lockfile
@@ -135,7 +135,7 @@ actionlint .github/workflows/ci.yml .github/workflows/deploy-free.yml
 git diff --check main...HEAD
 ~~~
 
-- [ ] Kiểm tra web tĩnh ở bước 5.2, lịch sử ID, trường hợp mạng lỗi và đường dẫn sâu. Ghi kết quả vào `docs/superpowers/reports/day-18-deploy-free-verification.md`. Tách phần đã kiểm chứng khỏi phần cần tài khoản. Commit `docs: document free deployment and verification`.
+- [x] Kiểm tra web tĩnh ở bước 5.2, lịch sử ID, trường hợp mạng lỗi và đường dẫn sâu. Ghi kết quả vào `docs/superpowers/reports/day-18-deploy-free-verification.md`. Tách phần đã kiểm chứng khỏi phần cần tài khoản. Commit `docs: document free deployment and verification`.
 - [ ] Review `git diff --stat main...HEAD`, kiểm tra không lẫn secrets, dữ liệu tạo ra hoặc thay đổi ngoài phạm vi. Đẩy `deploy-free`, mở draft PR vào `main` theo phương án A. Chờ người dùng review và merge.
 
 ### 7.2 Sau merge, khi tài khoản đã sẵn sàng

@@ -12,9 +12,11 @@ image-aware feed, EN/VI labels, theme controls, responsive layout, PostgreSQL
 persistence, RSS/Atom ingestion, cross-source deduplication, and
 scheduled ingestion.
 
-The project is currently optimized for project-based learning and personal
-local use. Public deployment, production monitoring, database backups, and
-multi-process scheduling are future work.
+For production, a GitHub Actions worker collects news in Neon PostgreSQL
+and publishes verified static JSON with the web app on Cloudflare Pages.
+The schedule stays disabled until configured. See the
+[deployment and recovery guide](DEPLOYMENT.md) for account setup, data
+import, quotas, backups and rollback.
 
 ## Stack
 
