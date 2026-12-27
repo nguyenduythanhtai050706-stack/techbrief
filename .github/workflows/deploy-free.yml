@@ -45,14 +45,21 @@ jobs:
         with:
           version: '11.20.0'
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/api install --frozen-lockfile
       - name: Validate main and deployment flags
         run: node scripts/publish.mjs guard
+      - name: Compile migration without secrets
+        if: env.MODE == 'migrate'
+        run: pnpm --dir apps/api build
       - name: Migrate Neon only
         if: env.MODE == 'migrate'
+        working-directory: apps/api
         env:
           NODE_ENV: production
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: pnpm --dir apps/api db:migrate
+        run: |
+          node ../../scripts/publish.mjs guard
+          node dist/database/migrate.js
       - name: Verify API, worker and web without credentials
         if: env.MODE != 'migrate'
         run: bash scripts/verify.sh
@@ -81,7 +88,7 @@ jobs:
           SNAPSHOT_DIR: ${{ runner.temp }}/snapshot
           NO_COLOR: '1'
         run: |
-          pnpm --dir apps/api worker "$MODE" | tee "$RUNNER_TEMP/worker.log"
+          node apps/api/dist/worker.js "$MODE" | tee "$RUNNER_TEMP/worker.log"
           sed -n 's/^.*\({"stage":"\(ingestion\|snapshot\)".*}\)$/    \1/p' "$RUNNER_TEMP/worker.log" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate production assets
         if: env.MODE != 'migrate'
