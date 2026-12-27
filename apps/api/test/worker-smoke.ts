@@ -18,6 +18,7 @@ import { SnapshotService } from '../src/worker/snapshot.service';
 import { readBlock, readIndex } from '../src/worker/snapshot-format';
 import { ArticlesRepository } from '../src/articles/articles.repository';
 import { runWorker } from '../src/worker';
+import { ReleaseState } from '../src/worker/release-state';
 
 async function run() {
   const db = await PGlite.create();
@@ -85,6 +86,22 @@ async function run() {
     const usage = new UsageService(
       new DatabaseService(pool as unknown as Pool),
     );
+    const release = new ReleaseState(
+      new DatabaseService(pool as unknown as Pool),
+    );
+    await release.begin('123-1', 'previous');
+    await assert.rejects(release.begin('456-1', 'wrong'));
+    await assert.rejects(release.finish('456-1'));
+    assert.equal(await usage.startWorker(), 'RELEASE_PENDING');
+    assert.deepEqual(
+      (
+        await db.query(
+          'SELECT pending_run, previous_deployment FROM worker_state',
+        )
+      ).rows,
+      [{ pending_run: '123-1', previous_deployment: 'previous' }],
+    );
+    await release.finish('123-1');
     assert.equal(await usage.reserve('oversize', 201, 200), false);
     assert.deepEqual(
       (await db.query("SELECT * FROM worker_usage WHERE bucket='oversize'"))
