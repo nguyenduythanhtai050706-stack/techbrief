@@ -1,26 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Newspaper } from "lucide-react";
 import { articleContent, safeHttpUrl } from './article-content';
+import { listArticles } from './article-data';
+import type { PublicArticle } from '../../api/src/worker/snapshot-format.ts';
 
-export type Article = {
-  translations?:
-    | Record<'en' | 'vi', { title: string; summary: string }>
-    | {
-        schemaVersion: 2;
-        en: { title: string; feedSummary: string; summary: string; keyPoints: { text: string; evidenceIds: string[] }[] };
-        vi: { title: string; feedSummary: string; summary: string; keyPoints: { text: string; evidenceIds: string[] }[] };
-        evidence: { id: string; sourceId: number; sourceName: string; sourceUrl: string }[];
-        evidenceLevel: 'rich' | 'limited';
-      };
-  id: number;
-  canonicalUrl: string;
-  title: string;
-  summary: string | null;
-  imageUrl?: string | null;
-  publishedAt: string | null;
-  categories: string[];
-  sources: { id: number; name: string }[];
-};
+export type Article = PublicArticle;
 type Page = { items: Article[]; totalPages: number };
 const categoryValues = ['', 'Products', 'AI', 'Technology'] as const;
 type CategoryFilter = (typeof categoryValues)[number];
@@ -113,7 +97,7 @@ function ArticleCard({
   );
 }
 
-export function Feed({ locale }: { locale: "vi" | "en" }) {
+export function Feed({ locale, active }: { locale: "vi" | "en"; active: boolean }) {
   const [items, setItems] = useState<Article[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -133,24 +117,28 @@ export function Feed({ locale }: { locale: "vi" | "en" }) {
     setLoading(true);
     setCategory(next);
   }
+  // Direct article links only need their own block. Keep an open feed mounted for Back.
+  const loadFeed = import.meta.env.DEV || active || items.length > 0;
   useEffect(() => {
+    if (!loadFeed) return;
     const controller = new AbortController();
-    const base = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
-    const categoryQuery = category ? `&category=${encodeURIComponent(category)}` : "";
-    if (page === 1 && !ingestionPromise.current) {
-      ingestionPromise.current = fetch(`${base}/ingestion/run`, {
-        method: "POST",
-      }).then((response) => {
-        if (!response.ok) throw new Error("Ingestion failed");
-      });
-    }
 
-    async function loadArticles() {
+    async function loadLocal() {
+      const base = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
+      const categoryQuery = category ? `&category=${encodeURIComponent(category)}` : "";
+      if (page === 1 && !ingestionPromise.current) {
+        ingestionPromise.current = fetch(`${base}/ingestion/run`, {
+          method: "POST",
+        }).then((response) => {
+          if (!response.ok) throw new Error("Ingestion failed");
+        });
+      }
+
       if (page === 1 && ingestionPromise.current) {
         try {
           await ingestionPromise.current;
         } catch (ingestionError) {
-          if (controller.signal.aborted) return;
+          controller.signal.throwIfAborted();
           console.warn("Could not refresh the feed before loading articles", ingestionError);
         }
       }
@@ -163,9 +151,16 @@ export function Feed({ locale }: { locale: "vi" | "en" }) {
       const data: Page = await response.json();
       if (!Array.isArray(data.items) || !Number.isInteger(data.totalPages))
         throw new Error("Invalid response");
+      return { ...data, replace: page === 1 };
+    }
+
+    async function loadArticles() {
+      const data = import.meta.env.DEV
+        ? await loadLocal()
+        : await listArticles(page, category, controller.signal);
       if (controller.signal.aborted) return;
       setItems((previous) =>
-        page === 1
+        data.replace
           ? data.items
           : [
               ...previous,
@@ -186,7 +181,7 @@ export function Feed({ locale }: { locale: "vi" | "en" }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, attempt, category]);
+  }, [page, attempt, category, loadFeed]);
 
   return (
     <section

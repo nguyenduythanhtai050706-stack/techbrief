@@ -130,7 +130,7 @@ function App() {
             <h1 id="brief-title">{text.title}</h1>
             <p>{text.subtitle}</p>
           </section>
-          <Feed locale={locale} />
+          <Feed locale={locale} active={!articleId} />
         </div>
         {articleId && <ArticleReader key={articleId} id={articleId} locale={locale} />}
       </div>

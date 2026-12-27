@@ -194,6 +194,13 @@ For isolated browser tests, set `WORKER_FIXTURE_DIR` to a new absolute
 path before running `smoke:worker` to retain its 49 sample articles.
 Never publish this test directory.
 
+`pnpm --dir apps/web dev` keeps the local HTTP API. A production build
+reads only static JSON. To preview it locally, run
+`pnpm --dir apps/web build`, copy your snapshot directory to
+`apps/web/dist/data` (so it contains `index.json` and `blocks/`), then run
+`pnpm --dir apps/web preview`. Use localhost or HTTPS for Web Crypto.
+Each new build clears the previous data directory.
+
 ## Local HTTP scheduler
 
 Scheduled ingestion is enabled by default and shares the same ingestion service
