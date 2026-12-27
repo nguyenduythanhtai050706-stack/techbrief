@@ -2,6 +2,7 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { WorkerModule } from './worker/worker.module';
 import { WorkerError, WorkerService } from './worker/worker.service';
+import { SnapshotError } from './worker/snapshot.service';
 
 export async function runWorker(
   context: INestApplicationContext,
@@ -28,7 +29,9 @@ async function main(): Promise<void> {
 if (require.main === module) {
   main().catch((error: unknown) => {
     console.error(
-      error instanceof WorkerError ? error.message : 'WORKER_FAILED',
+      error instanceof WorkerError || error instanceof SnapshotError
+        ? error.message
+        : 'WORKER_FAILED',
     );
     process.exitCode = 1;
   });

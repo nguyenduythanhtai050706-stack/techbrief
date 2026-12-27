@@ -24,7 +24,7 @@ export class IngestionService {
     @Optional() private readonly evidenceFetcher?: ArticleEvidenceFetcher,
   ) {}
 
-  async run(): Promise<IngestionResponse> {
+  async run(briefDeadline?: number): Promise<IngestionResponse> {
     const sources = await this.sourcesService.list();
     const settledReads = await Promise.allSettled(
       sources.map((source) => this.feedReader.read(source.url)),
@@ -114,7 +114,7 @@ export class IngestionService {
     let enrichment: IngestionResponse['enrichment'];
     if (successfulSources > 0 && this.briefs) {
       try {
-        enrichment = await this.briefs.run();
+        enrichment = await this.briefs.run(10, briefDeadline);
       } catch {
         enrichment = {
           status: 'partial',

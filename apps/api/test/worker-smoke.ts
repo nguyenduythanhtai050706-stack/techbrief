@@ -61,9 +61,16 @@ async function run() {
     await db.exec('DELETE FROM sources WHERE id <> 1');
     let reads = 0;
     let closes = 0;
-    const xml = await readFile(
-      'test/fixtures/persistence-smoke-feed.xml',
-      'utf8',
+    const xml = (
+      await readFile('test/fixtures/persistence-smoke-feed.xml', 'utf8')
+    ).replace(
+      '</item>',
+      `
+        <enclosure type="image/png" url="https://user:pass@example.test/pic.png"/>
+      </item>
+      <item><title>   </title><link>https://example.test/blank</link></item>
+      <item><title>Private</title><link>https://user@example.test/private</link></item>
+    `,
     );
     const rss = createFeedParser();
     const parser = {
@@ -225,6 +232,33 @@ async function run() {
       "UPDATE articles SET brief_generated_at=now()+interval '2 seconds' WHERE id=49",
     );
     assert.notEqual(await revision(), afterSource);
+    // A missing source must roll back the article too, even on a fresh ID.
+    const orphan = 'https://example.test/orphan';
+    await assert.rejects(
+      repository.persist({
+        sourceId: -1,
+        externalId: 'missing',
+        url: orphan,
+        canonicalUrl: orphan,
+        title: 'Unpublished',
+        contentFingerprint: null,
+        summary: null,
+        publishedAt: null,
+        sourceText: null,
+        sourceTextKind: 'unavailable',
+        author: null,
+        categories: [],
+      }),
+      { code: '23503' },
+    );
+    assert.deepEqual(
+      (
+        await db.query('SELECT id FROM articles WHERE canonical_url = $1', [
+          orphan,
+        ])
+      ).rows,
+      [],
+    );
     console.log(
       'Worker smoke passed: repeatable migrations, persisted quota, two runs, one article, one source association, both pools closed, 49 stories in two verified blocks.',
     );

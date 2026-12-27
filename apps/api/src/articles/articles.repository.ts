@@ -129,8 +129,7 @@ export class ArticlesRepository {
     }
 
     try {
-      const inserted = await this.insert(input);
-      await this.associate(inserted.id, input);
+      await this.insertWithSource(input);
       return 'inserted';
     } catch (error: unknown) {
       if ((error as { code?: string }).code !== '23505') throw error;
@@ -193,12 +192,35 @@ export class ArticlesRepository {
     );
   }
 
-  private async insert(input: ArticlePersistenceInput): Promise<ArticleRecord> {
-    const inserted = await this.database.query<ArticleRecord>(
-      `INSERT INTO articles (
-        canonical_url, content_fingerprint, title, summary, published_at, categories, author, image_url
-      ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
-      RETURNING id, canonical_url, content_fingerprint`,
+  private sourceValues(input: ArticlePersistenceInput) {
+    return [
+      input.sourceId,
+      input.externalId,
+      input.url,
+      input.sourceText,
+      input.sourceTextKind,
+      input.sourceText
+        ? createHash('sha256').update(input.sourceText).digest('hex')
+        : null,
+    ];
+  }
+
+  private async insertWithSource(
+    input: ArticlePersistenceInput,
+  ): Promise<void> {
+    // A new article must never be visible without its first source.
+    await this.database.query(
+      `WITH inserted AS (
+         INSERT INTO articles (
+           canonical_url, content_fingerprint, title, summary, published_at, categories, author, image_url
+         ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+         RETURNING id
+       )
+       INSERT INTO article_sources (
+         article_id, source_id, external_id, article_url,
+         source_text, source_text_kind, source_text_hash
+       )
+       SELECT id, $9, $10, $11, $12, $13, $14 FROM inserted`,
       [
         input.canonicalUrl,
         input.contentFingerprint,
@@ -208,9 +230,9 @@ export class ArticlesRepository {
         JSON.stringify(input.categories),
         input.author,
         input.imageUrl ?? null,
+        ...this.sourceValues(input),
       ],
     );
-    return inserted.rows[0];
   }
 
   private async markDuplicate(
@@ -247,9 +269,6 @@ export class ArticlesRepository {
     articleId: number,
     input: ArticlePersistenceInput,
   ): Promise<void> {
-    const sourceTextHash = input.sourceText
-      ? createHash('sha256').update(input.sourceText).digest('hex')
-      : null;
     await this.database.query(
       `INSERT INTO article_sources (
         article_id, source_id, external_id, article_url,
@@ -278,15 +297,7 @@ export class ArticlesRepository {
              THEN EXCLUDED.source_text_hash
            ELSE article_sources.source_text_hash
          END`,
-      [
-        articleId,
-        input.sourceId,
-        input.externalId,
-        input.url,
-        input.sourceText,
-        input.sourceTextKind,
-        sourceTextHash,
-      ],
+      [articleId, ...this.sourceValues(input)],
     );
   }
 

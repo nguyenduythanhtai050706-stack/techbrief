@@ -136,7 +136,7 @@ git diff --check main...HEAD
 ~~~
 
 - [x] Kiểm tra web tĩnh ở bước 5.2, lịch sử ID, trường hợp mạng lỗi và đường dẫn sâu. Ghi kết quả vào `docs/superpowers/reports/day-18-deploy-free-verification.md`. Tách phần đã kiểm chứng khỏi phần cần tài khoản. Commit `docs: document free deployment and verification`.
-- [ ] Review `git diff --stat main...HEAD`, kiểm tra không lẫn secrets, dữ liệu tạo ra hoặc thay đổi ngoài phạm vi. Đẩy `deploy-free`, mở draft PR vào `main` theo phương án A. Chờ người dùng review và merge.
+- [x] Review `git diff --stat main...HEAD`, kiểm tra không lẫn secrets, dữ liệu tạo ra hoặc thay đổi ngoài phạm vi. Đẩy `deploy-free`, mở draft PR vào `main` theo phương án A. Chờ người dùng review và merge.
 
 ### 7.2 Sau merge, khi tài khoản đã sẵn sàng
 

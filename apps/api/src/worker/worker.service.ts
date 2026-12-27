@@ -47,7 +47,10 @@ export class WorkerService {
 
   private async ingest(mode: WorkerMode): Promise<void> {
     const started = Date.now();
-    const { summary, sources, enrichment } = await this.ingestion.run();
+    // Count RSS time as well. Reserve the last three minutes for export.
+    const { summary, sources, enrichment } = await this.ingestion.run(
+      started + 6 * 60_000,
+    );
     let inserted = 0;
     let duplicates = 0;
     let writeFailed = false;

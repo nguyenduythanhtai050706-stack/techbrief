@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { ArticleBriefRepository } from './article-brief.repository';
 import { GeminiBriefService } from './gemini-brief.service';
 import { ArticleEvidenceService } from './article-evidence.service';
+import { GEMINI_TIMEOUT_MS } from './gemini-quota.service';
 
 export interface BriefRunResult {
   status: 'completed' | 'partial' | 'disabled' | 'busy';
@@ -21,7 +22,7 @@ export class ArticleBriefService {
     private readonly evidence: ArticleEvidenceService,
   ) {}
 
-  async run(limit = 10): Promise<BriefRunResult> {
+  async run(limit = 10, batchDeadline = Infinity): Promise<BriefRunResult> {
     if (!this.gemini.enabled)
       return { status: 'disabled', processed: 0, failed: 0 };
     if (this.running) return { status: 'busy', processed: 0, failed: 0 };
@@ -34,9 +35,14 @@ export class ArticleBriefService {
     };
     try {
       for (let index = 0; index < Math.min(10, Math.max(0, limit)); index++) {
+        if (Date.now() + GEMINI_TIMEOUT_MS > batchDeadline) {
+          result.status = 'partial';
+          result.error = 'BRIEF_TIME_LIMIT';
+          break;
+        }
         const token = randomUUID();
         // Leave 10 seconds of the two-minute claim for validation and persistence.
-        const deadline = Date.now() + 110_000;
+        const deadline = Math.min(batchDeadline, Date.now() + 110_000);
         const input = await this.repository.claim(token);
         if (!input) break;
         try {

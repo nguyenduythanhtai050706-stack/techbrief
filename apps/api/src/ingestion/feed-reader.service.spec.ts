@@ -39,6 +39,27 @@ describe('bounded feed retry', () => {
 });
 
 describe('FeedReaderService', () => {
+  it('rejects blank titles and credentialed links, and drops credentialed images before storage', async () => {
+    const link = 'https://example.test/story';
+    const parseURL = jest.fn().mockResolvedValue({
+      items: [
+        { title: '  ', link },
+        { title: 'Private', link: 'https://user:pass@example.test/private' },
+        {
+          title: 'Valid',
+          link,
+          enclosure: {
+            type: 'image/png',
+            url: 'https://user@example.test/image',
+          },
+        },
+      ],
+    });
+    const result = await new FeedReaderService({ parseURL }).read(link);
+    expect(result.skippedItems).toBe(2);
+    expect(result.items).toMatchObject([{ title: 'Valid', imageUrl: null }]);
+  });
+
   it('reads and normalizes one feed item', async () => {
     const parser = {
       parseURL: jest.fn().mockResolvedValue({

@@ -20,7 +20,11 @@ export class FeedReaderError extends Error {
 function isAbsoluteHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      !url.username &&
+      !url.password
+    );
   } catch {
     return false;
   }
@@ -129,7 +133,12 @@ export class FeedReaderService {
     let skippedItems = 0;
 
     for (const item of feed.items.slice(0, 50)) {
-      if (!item.title || !item.link || !isAbsoluteHttpUrl(item.link)) {
+      if (
+        typeof item.title !== 'string' ||
+        !item.title.trim() ||
+        !item.link ||
+        !isAbsoluteHttpUrl(item.link)
+      ) {
         skippedItems += 1;
         continue;
       }

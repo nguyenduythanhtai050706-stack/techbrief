@@ -16,6 +16,26 @@ import {
 } from './snapshot-format';
 import type { WorkerMode } from './worker.service';
 
+// Only these codes and a numeric estimate may reach production logs.
+export class SnapshotError extends Error {
+  constructor(
+    code:
+      | 'SNAPSHOT_DOWNLOAD_FAILED'
+      | 'SNAPSHOT_BOOTSTRAP_DENIED'
+      | 'INVALID_PAGES_ORIGIN'
+      | 'SNAPSHOT_BUDGET'
+      | 'SNAPSHOT_LOST_ID'
+      | 'SNAPSHOT_FILE_LIMIT'
+      | 'SNAPSHOT_INCOMPLETE'
+      | 'SNAPSHOT_CHECKSUM',
+    bytes?: number,
+  ) {
+    super(
+      Number.isSafeInteger(bytes) ? code + ' estimatedBytes=' + bytes : code,
+    );
+  }
+}
+
 const hash = (bytes: Buffer) =>
   createHash('sha256').update(bytes).digest('hex');
 const maxFileBytes = 20 * 1024 * 1024;
@@ -42,7 +62,7 @@ async function download(url: string): Promise<Buffer> {
     if (attempt === 0)
       await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-  throw new Error('SNAPSHOT_DOWNLOAD_FAILED');
+  throw new SnapshotError('SNAPSHOT_DOWNLOAD_FAILED');
 }
 
 @Injectable()
@@ -61,11 +81,11 @@ export class SnapshotService {
       // The deploy job checks the Pages API with a separate, scoped token.
       const deployment = this.config.get<string>('PAGES_PRODUCTION_ID');
       if ((production || deployment || origin) && deployment !== 'none')
-        throw new Error('SNAPSHOT_BOOTSTRAP_DENIED');
+        throw new SnapshotError('SNAPSHOT_BOOTSTRAP_DENIED');
       return;
     }
     if (!/^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(origin))
-      throw new Error('INVALID_PAGES_ORIGIN');
+      throw new SnapshotError('INVALID_PAGES_ORIGIN');
     const base = origin + '/data/';
     const index = readIndex(parse(await download(base + 'index.json')));
     return { index, base };
@@ -92,19 +112,19 @@ export class SnapshotService {
       indexBytes < 0 ||
       indexBytes > limit
     )
-      throw new Error('SNAPSHOT_BUDGET');
+      throw new SnapshotError('SNAPSHOT_BUDGET', indexBytes);
     if (
       rebuild &&
       indexBytes > 0 &&
       !(await this.usage.reserveRebuild(indexBytes))
     )
-      throw new Error('SNAPSHOT_BUDGET');
+      throw new SnapshotError('SNAPSHOT_BUDGET', indexBytes);
     const rows = await this.repository.listExportIndex();
     const items = rows.map(({ id, categories }) => ({ id, categories }));
     const groups = groupItems(items);
     const ids = new Set(items.map((item) => item.id));
     if (previous?.index.items.some((item) => !ids.has(item.id)))
-      throw new Error('SNAPSHOT_LOST_ID');
+      throw new SnapshotError('SNAPSHOT_LOST_ID');
     const index: SnapshotIndex = {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
@@ -126,7 +146,8 @@ export class SnapshotService {
     await mkdir(join(directory, 'blocks'));
     const save = async (key: string, value: unknown) => {
       const data = Buffer.from(JSON.stringify(value));
-      if (data.length > maxFileBytes) throw new Error('SNAPSHOT_FILE_LIMIT');
+      if (data.length > maxFileBytes)
+        throw new SnapshotError('SNAPSHOT_FILE_LIMIT');
       await writeFile(join(directory, file(key)), data, { flag: 'wx' });
       index.blocks[key].sha256 = hash(data);
     };
@@ -163,17 +184,17 @@ export class SnapshotService {
         articleBytes > 0 &&
         !(await this.usage.reserveRebuild(articleBytes)))
     )
-      throw new Error('SNAPSHOT_BUDGET');
+      throw new SnapshotError('SNAPSHOT_BUDGET', bytes);
     if (changed.length) {
       const articles = await this.repository.listByIds(changed);
       const byId = new Map(articles.map((article) => [article.id, article]));
       if (byId.size !== changed.length || articles.length !== changed.length)
-        throw new Error('SNAPSHOT_INCOMPLETE');
+        throw new SnapshotError('SNAPSHOT_INCOMPLETE');
       for (const [key, expected] of groups) {
         if (index.blocks[key].sha256) continue;
         const block = expected.map(({ id }) => {
           const article = byId.get(id);
-          if (!article) throw new Error('SNAPSHOT_INCOMPLETE');
+          if (!article) throw new SnapshotError('SNAPSHOT_INCOMPLETE');
           return publicArticle(article);
         });
         await save(key, block);
@@ -182,16 +203,16 @@ export class SnapshotService {
     for (const [key, expected] of groups) {
       const data = await readFile(join(directory, file(key)));
       if (hash(data) !== index.blocks[key].sha256)
-        throw new Error('SNAPSHOT_CHECKSUM');
+        throw new SnapshotError('SNAPSHOT_CHECKSUM');
       readBlock(parse(data), expected);
     }
     const manifest = Buffer.from(JSON.stringify(readIndex(index)));
     if (manifest.length > maxFileBytes || groups.size + 1 > 19_000)
-      throw new Error('SNAPSHOT_FILE_LIMIT');
+      throw new SnapshotError('SNAPSHOT_FILE_LIMIT');
     const path = join(directory, 'index.json');
     await writeFile(path, manifest, { flag: 'wx' });
     if (!(await readFile(path)).equals(manifest))
-      throw new Error('SNAPSHOT_CHECKSUM');
+      throw new SnapshotError('SNAPSHOT_CHECKSUM');
     this.logger.log(
       JSON.stringify({
         stage: 'snapshot',

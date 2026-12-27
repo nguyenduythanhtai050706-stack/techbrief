@@ -35,6 +35,8 @@ Mã hóa ký tự đặc biệt trong username và password theo URL. Không dù
 2. Xem [hạn mức đang áp dụng](https://aistudio.google.com/rate-limit) cho `gemini-3.5-flash-lite`. Chọn ba số nguyên dương cho RPM, TPM và RPD thấp hơn hoặc bằng mức còn khả dụng. Chừa dư nếu project có người dùng khác. Không lấy quota của model khác.
 3. Nếu không xác nhận được mức miễn phí hoặc chưa có đủ ba hạn mức, để trống cấu hình AI. RSS và bài gốc vẫn hoạt động, worker ghi `GEMINI_DISABLED`. Không dùng key dự phòng để vượt hạn mức.
 
+Worker dùng tối đa 6 phút tính từ lúc bắt đầu đọc RSS để quyết định có thể gọi Gemini tiếp hay không. Nếu thời gian còn lại không đủ cho một lần gọi, AI tạm dừng để dành thời gian xuất JSON. Với RPM thấp, số bài tóm tắt có thể ít hơn 10. Kiểm tra `BRIEF_TIME_LIMIT` hoặc `GEMINI_QUOTA_LIMIT` trong log. Bài chưa dịch vẫn hiển thị nội dung gốc.
+
 ### Cloudflare Pages
 
 1. Chọn tài khoản Cloudflare Free và tạo project [Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) **trống**. Đặt production branch là `main`. Tránh kết nối Git tự động để không có lần deploy thứ hai ngoài workflow.
@@ -114,6 +116,17 @@ Sau khi PR đã được duyệt và merge, đặt `DEPLOY_ENABLED=true` và gi�
 | `refresh` | Chạy thủ công sau bootstrap, sau đó dùng cho lịch định kỳ | RSS mới được xử lý, ID cũ còn đủ, bản mới đã xác minh |
 | `rebuild` | Cần xuất lại toàn bộ sau chỉnh sửa SQL hoặc đổi dữ liệu nguồn | Bỏ qua RSS và Gemini, đọc lại bài từ Neon, cần chỉ mục production cũ hợp lệ |
 
+**Nếu đã nhập lịch sử**, chạy truy vấn sau khi `migrate` hoàn tất để tìm bài không thể xuất. Truy vấn này chỉ liệt kê ID, không in URL có thể chứa mật khẩu. Nếu có kết quả, đối chiếu bản sao và nguồn thật để sửa tiêu đề, URL, ảnh hoặc liên kết nguồn trước `bootstrap`. Giữ nguyên ID. Không xóa bài để bỏ qua kiểm tra.
+
+~~~sql
+SELECT a.id
+FROM articles a
+WHERE a.title !~ '[^[:space:]]'
+   OR a.canonical_url ~* '^https?://[^/?#]*@'
+   OR a.image_url ~* '^https?://[^/?#]*@'
+   OR NOT EXISTS (SELECT 1 FROM article_sources s WHERE s.article_id = a.id);
+~~~
+
 Sau `bootstrap` và `refresh`, mở `PAGES_ORIGIN/data/index.json`. Lấy một ID thật, mở trực tiếp `/articles/ID` rồi tải lại trang. Kiểm tra EN/VI, theme, nguồn, bộ lọc, Xem thêm, Back và Network không gọi `/api`. Đối chiếu các ID trước và sau, số bài mới/trùng, lỗi từng nguồn, số lần gọi AI, file và byte trong job summary. Kiểm tra `pending_run` đã về `NULL`. Nếu chưa có bài được dịch, xem quota và log AI trước khi bật lịch.
 
 Chỉ sau khi các kiểm tra đạt mới đặt `SCHEDULE_ENABLED=true`. Cron `17 */4 * * *` chạy lúc 00, 04, 08, 12, 16 và 20 giờ, phút 17 UTC. Tại Việt Nam là **03:17, 07:17, 11:17, 15:17, 19:17 và 23:17**. Kiểm tra một lần có event `schedule` trong Actions và ghi lại SHA, ID deployment, URL, số bài và mức dùng. Lịch có thể trễ. GitHub có thể [tắt lịch sau 60 ngày repo public không hoạt động](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
@@ -123,6 +136,7 @@ Chỉ sau khi các kiểm tra đạt mới đặt `SCHEDULE_ENABLED=true`. Cron 
 Đặt `SCHEDULE_ENABLED=false`. Không chạy song song, không upload lại khi chưa xác định kết quả. Xem job summary và **Cloudflare → Workers & Pages → project → Deployments**.
 
 - **Lỗi trước upload** — Website vẫn dùng bản production trước. Xem lỗi migration, nguồn RSS, quota, ID bị thiếu, JSON hoặc checksum. Lỗi một nguồn có thể được bỏ qua khi nguồn khác còn bài. Lỗi toàn bộ nguồn hoặc lỗi ghi DB chặn phát hành. Lỗi AI có thể dùng lại bản dịch hoặc trích đoạn RSS.
+- **Lỗi xuất JSON** — `SNAPSHOT_LOST_ID` báo database thiếu ID đang có trên Pages. Kiểm tra đã trỏ đúng Neon và phục hồi dữ liệu nếu cần. `SNAPSHOT_BUDGET` báo số byte ước tính khi có thể. Kiểm tra quota thực tế, lịch sử sử dụng và chỉ chạy `rebuild` khi đủ ngân sách. `SNAPSHOT_DOWNLOAD_FAILED` yêu cầu kiểm tra hostname và chỉ mục đang phục vụ.
 - **Lỗi sau khi giữ cờ** — So sánh `pending_run`, `previous_deployment`, ID production, SHA và commit message `techbrief-RUN_ID-ATTEMPT`. Job có thể bị hủy trước khi ghi summary. Nếu xác nhận bản lỗi thuộc đúng lượt và có bản trước, script thử rollback một lần. `RESTORED` vẫn là job thất bại và vẫn giữ cờ. `MANUAL_CHECK` hoặc `RECOVERY_UNCONFIRMED` yêu cầu kiểm tra thủ công.
 - **Khôi phục thủ công** — Nếu bản đang phục vụ là bản lỗi và đã xác minh chủ sở hữu, chọn [Rollback to this deployment](https://developers.cloudflare.com/pages/configuration/rollbacks/) tại bản production hợp lệ trước đó. Không chọn preview hoặc ghi đè bản của lượt khác. Kiểm tra lại trang chủ, JSON và đường dẫn sâu. Nếu chỉ mục production hỏng, khôi phục bản đọc được trước `rebuild`.
 - **Lần đầu chưa có bản cũ** — Không có đích rollback. Nếu project vẫn trống, xử lý lỗi và kiểm tra cờ trước khi chạy lại `bootstrap`. Nếu đã có bản hợp lệ, chuyển sang `refresh`. Nếu deployment đầu tiên hỏng và không có chỉ mục dùng được, tạo project trống mới, cập nhật biến Pages, giữ lịch sử Neon và kiểm tra site mới trước khi chuyển DNS.

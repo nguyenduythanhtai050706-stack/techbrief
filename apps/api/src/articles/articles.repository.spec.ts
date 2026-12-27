@@ -43,7 +43,6 @@ describe('ArticlesRepository', () => {
         .fn()
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{ id: 42 }] })
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({
           rows: [{ ...listRow, image_url: 'https://cdn.example/photo.jpg' }],
@@ -80,21 +79,12 @@ describe('ArticlesRepository', () => {
     );
   });
 
-  it('inserts a new article and associates its reporting source', async () => {
+  it('inserts the article and its first reporting source in one statement', async () => {
     const database = {
       query: jest
         .fn()
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({
-          rows: [
-            {
-              id: 41,
-              canonical_url: input.canonicalUrl,
-              content_fingerprint: input.contentFingerprint,
-            },
-          ],
-        })
         .mockResolvedValueOnce({ rows: [] }),
     };
     const repository = new ArticlesRepository(database as never);
@@ -104,12 +94,20 @@ describe('ArticlesRepository', () => {
       expect.stringContaining('INSERT INTO articles'),
       expect.arrayContaining([input.canonicalUrl, input.contentFingerprint]),
     );
-    expect(database.query).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'ON CONFLICT (article_id, source_id, external_id)',
+    expect(database.query).toHaveBeenCalledTimes(3);
+    expect(database.query).toHaveBeenLastCalledWith(
+      expect.stringMatching(
+        /INSERT INTO articles [\s\S]+INSERT INTO article_sources/,
       ),
       [
-        41,
+        input.canonicalUrl,
+        input.contentFingerprint,
+        input.title,
+        input.summary,
+        input.publishedAt,
+        JSON.stringify(input.categories),
+        input.author,
+        null,
         input.sourceId,
         input.externalId,
         input.url,

@@ -1,4 +1,8 @@
 import { ArticleBriefService } from './article-brief.service';
+import { ConfigService } from '@nestjs/config';
+import { GeminiQuotaService } from './gemini-quota.service';
+import { IngestionService } from '../ingestion/ingestion.service';
+import { WorkerService } from '../worker/worker.service';
 
 const input = { id: 1, title: 'Test', summary: 'Excerpt', input_hash: 'hash' };
 const packet = {
@@ -55,6 +59,64 @@ function setup() {
   };
 }
 describe('ArticleBriefService', () => {
+  it.each([0, 330_000])(
+    'keeps time for worker export at 1 RPM after %i ms of RSS',
+    async (rssMs) => {
+      jest.useFakeTimers({ now: 0 });
+      try {
+        const { service, repository, gemini } = setup();
+        repository.claim.mockReset().mockResolvedValue(input);
+        const reserve = jest.fn().mockResolvedValue(true);
+        const quota = new GeminiQuotaService(
+          new ConfigService({
+            GEMINI_RPM: '1',
+            GEMINI_TPM: '10000',
+            GEMINI_RPD: '100',
+          }),
+          { reserve } as never,
+        );
+        gemini.generateV2.mockImplementation(
+          async (_packet: unknown, deadline: number) => {
+            await quota.acquire('test', deadline);
+            return brief;
+          },
+        );
+        const ingestion = new IngestionService(
+          {
+            list: () => [{ id: 1, name: 'Feed', url: 'https://example.org' }],
+          } as never,
+          {
+            read: () =>
+              new Promise((resolve) =>
+                setTimeout(
+                  () => resolve({ items: [{}], skippedItems: 0 }),
+                  rssMs,
+                ),
+              ),
+          } as never,
+          { persist: () => 'inserted' } as never,
+          service,
+        );
+        const exportTime = jest.fn(() => Date.now());
+        const worker = new WorkerService(
+          ingestion,
+          { startWorker: () => 'ok' } as never,
+          { writeSnapshot: exportTime } as never,
+          new ConfigService({ SNAPSHOT_DIR: 'out' }),
+        );
+        const result = worker.run('refresh');
+        await jest.advanceTimersByTimeAsync(1_000_000);
+        await result;
+        expect(exportTime).toHaveBeenCalledTimes(1);
+        expect(exportTime.mock.results[0].value).toBeLessThanOrEqual(360_000);
+        expect(reserve).toHaveBeenCalledTimes(rssMs ? 0 : 6);
+        if (rssMs) expect(repository.claim).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('processes at most ten articles even if the caller requests more', async () => {
     const { service, repository } = setup();
     repository.claim.mockReset().mockResolvedValue(input);

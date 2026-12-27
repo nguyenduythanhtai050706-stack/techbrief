@@ -211,7 +211,7 @@ describe('verified snapshots', () => {
     const { service, repo, reserveRebuild } = setup();
     repo.estimateArticleBytes.mockResolvedValue(15_999_700);
     await expect(service.writeSnapshot('refresh', output())).rejects.toThrow(
-      'SNAPSHOT_BUDGET',
+      'SNAPSHOT_BUDGET estimatedBytes=16000000',
     );
     reserveRebuild.mockResolvedValueOnce(false);
     await expect(
