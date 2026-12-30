@@ -4,7 +4,6 @@ import {
   ArticlePersistenceError,
   ArticlePersistenceService,
 } from '../articles/article-persistence.service';
-import { ArticlesCacheService } from '../articles/articles-cache.service';
 import { SourcesService } from '../sources/sources.service';
 import { FeedReaderError, FeedReaderService } from './feed-reader.service';
 import type {
@@ -21,12 +20,11 @@ export class IngestionService {
     private readonly sourcesService: SourcesService,
     private readonly feedReader: FeedReaderService,
     private readonly persistence: ArticlePersistenceService,
-    private readonly articlesCache: ArticlesCacheService,
     @Optional() private readonly briefs?: ArticleBriefService,
     @Optional() private readonly evidenceFetcher?: ArticleEvidenceFetcher,
   ) {}
 
-  async run(): Promise<IngestionResponse> {
+  async run(briefDeadline?: number): Promise<IngestionResponse> {
     const sources = await this.sourcesService.list();
     const settledReads = await Promise.allSettled(
       sources.map((source) => this.feedReader.read(source.url)),
@@ -113,14 +111,10 @@ export class IngestionService {
       0,
     );
 
-    if (successfulSources > 0) {
-      await this.articlesCache.invalidateArticles();
-    }
-
     let enrichment: IngestionResponse['enrichment'];
     if (successfulSources > 0 && this.briefs) {
       try {
-        enrichment = await this.briefs.run();
+        enrichment = await this.briefs.run(10, briefDeadline);
       } catch {
         enrichment = {
           status: 'partial',

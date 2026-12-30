@@ -89,6 +89,8 @@ async function run() {
       title: 'New RSS item',
       url: 'https://example.test/new',
       summary: null,
+      sourceText: null,
+      sourceTextKind: 'unavailable',
       publishedAt: null,
       author: null,
       categories: ['Gadgets'],

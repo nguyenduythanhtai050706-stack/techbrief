@@ -1,0 +1,124 @@
+name: TechBrief Pages
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Worker operation
+        type: choice
+        required: true
+        default: refresh
+        options: [migrate, bootstrap, refresh, rebuild]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: >-
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'schedule' && vars.SCHEDULE_ENABLED == 'true'))
+    concurrency:
+      group: techbrief-pages-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODE: ${{ inputs.mode || 'refresh' }}
+      REPO_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+      SCHEDULE_ENABLED: ${{ vars.SCHEDULE_ENABLED }}
+      CLOUDFLARE_PROJECT_NAME: ${{ vars.CLOUDFLARE_PROJECT_NAME }}
+      PAGES_ORIGIN: ${{ vars.PAGES_ORIGIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '11.20.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/api install --frozen-lockfile
+      - name: Validate main and deployment flags
+        run: node scripts/publish.mjs guard
+      - name: Compile migration without secrets
+        if: env.MODE == 'migrate'
+        run: pnpm --dir apps/api build
+      - name: Migrate Neon only
+        if: env.MODE == 'migrate'
+        working-directory: apps/api
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          node ../../scripts/publish.mjs guard
+          node dist/database/migrate.js
+      - name: Verify API, worker and web without credentials
+        if: env.MODE != 'migrate'
+        run: bash scripts/verify.sh
+      - name: Check Pages project and previous deployment
+        id: pages
+        if: env.MODE != 'migrate'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/publish.mjs preflight
+      - name: Recheck main before database writes
+        if: env.MODE != 'migrate'
+        run: node scripts/publish.mjs guard
+      - name: Collect and export to a new directory
+        if: env.MODE != 'migrate'
+        timeout-minutes: 9
+        shell: bash
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ env.MODE != 'rebuild' && secrets.GEMINI_API_KEY || '' }}
+          GEMINI_RPM: ${{ vars.GEMINI_RPM }}
+          GEMINI_TPM: ${{ vars.GEMINI_TPM }}
+          GEMINI_RPD: ${{ vars.GEMINI_RPD }}
+          PAGES_PRODUCTION_ID: ${{ steps.pages.outputs.previous }}
+          SNAPSHOT_DIR: ${{ runner.temp }}/snapshot
+          NO_COLOR: '1'
+        run: |
+          node apps/api/dist/worker.js "$MODE" | tee "$RUNNER_TEMP/worker.log"
+          sed -n 's/^.*\({"stage":"\(ingestion\|snapshot\)".*}\)$/    \1/p' "$RUNNER_TEMP/worker.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate production assets
+        if: env.MODE != 'migrate'
+        run: |
+          cp -R "$RUNNER_TEMP/snapshot" apps/web/dist/data
+          node scripts/check-dist.mjs
+      - name: Reserve the release in Neon
+        id: begin
+        if: env.MODE != 'migrate'
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PAGES_PRODUCTION_ID: ${{ steps.pages.outputs.previous }}
+        run: node apps/api/dist/worker/release-state.js begin
+      - name: Deploy once, verify, recover if needed
+        if: env.MODE != 'migrate'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PAGES_PRODUCTION_ID: ${{ steps.pages.outputs.previous }}
+        run: node scripts/publish.mjs publish
+      - name: Clear the verified release
+        id: finish
+        if: env.MODE != 'migrate'
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PAGES_PRODUCTION_ID: ${{ steps.pages.outputs.previous }}
+        run: node apps/api/dist/worker/release-state.js finish
+      - name: Report pending release
+        if: always() && steps.begin.outcome == 'success' && steps.finish.outcome != 'success'
+        run: |
+          echo "Check pending_run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT before the next release." >> "$GITHUB_STEP_SUMMARY"

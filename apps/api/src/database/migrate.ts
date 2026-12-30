@@ -11,7 +11,8 @@ class MigrationModule {}
 
 async function runMigration(): Promise<void> {
   const app = await NestFactory.createApplicationContext(MigrationModule, {
-    logger: ['error', 'warn'],
+    abortOnError: false,
+    logger: false,
   });
 
   try {
@@ -24,6 +25,7 @@ async function runMigration(): Promise<void> {
       '006_seed_default_sources.sql',
       '007_article_source_evidence.sql',
       '008_article_brief_v2.sql',
+      '009_worker_state.sql',
     ] as const;
 
     for (const fileName of migrationFiles) {
@@ -42,7 +44,7 @@ async function runMigration(): Promise<void> {
   }
 }
 
-runMigration().catch((error: unknown) => {
-  console.error('Database migration failed.', error);
+runMigration().catch(() => {
+  console.error('DATABASE_MIGRATION_FAILED');
   process.exitCode = 1;
 });

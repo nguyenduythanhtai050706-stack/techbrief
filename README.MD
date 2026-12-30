@@ -9,12 +9,14 @@ and presents a source-linked daily brief readable in 1–3 minutes.
 
 TechBrief MVP is complete and runs locally. The current version includes an
 image-aware feed, EN/VI labels, theme controls, responsive layout, PostgreSQL
-persistence, Redis caching, RSS/Atom ingestion, cross-source deduplication, and
+persistence, RSS/Atom ingestion, cross-source deduplication, and
 scheduled ingestion.
 
-The project is currently optimized for project-based learning and personal
-local use. Public deployment, production monitoring, database backups, and
-multi-process scheduling are future work.
+For production, a GitHub Actions worker collects news in Neon PostgreSQL
+and publishes verified static JSON with the web app on Cloudflare Pages.
+The schedule stays disabled until configured. See the
+[deployment and recovery guide](DEPLOYMENT.md) for account setup, data
+import, quotas, backups and rollback.
 
 ## Stack
 
@@ -22,13 +24,12 @@ multi-process scheduling are future work.
 - NestJS
 - React + Vite
 - PostgreSQL
-- Redis
 - Docker
 - pnpm
 
 ## Local infrastructure
 
-TechBrief uses PostgreSQL and Redis for local development.
+TechBrief uses PostgreSQL for local development.
 
 1. Copy the environment template:
 
@@ -56,7 +57,7 @@ TechBrief uses PostgreSQL and Redis for local development.
 
 ## Run the MVP locally
 
-Start PostgreSQL and Redis first:
+Start PostgreSQL first:
 
 ```powershell
 docker compose up -d
@@ -87,19 +88,16 @@ docker compose down
 ## Completion boundary
 
 The MVP is considered complete when the application can be started locally,
-read articles from PostgreSQL through the API, use Redis for caching, ingest
+read articles from PostgreSQL through the API, ingest
 registered RSS/Atom sources, and render the feed in the web app. The current
 database may contain fixture content until real sources are registered.
 
-The next optional phase is public deployment using a free-tier static host for
-the web app, a free web service for the API, and managed free-tier PostgreSQL
-and Redis. That phase requires cloud environment variables, CORS configuration,
-and an external trigger for ingestion when the free API service is idle.
-
 ## API development
 
-The API lives in `apps/api` and reads its local connection settings from the
-root `.env` file. Install dependencies and start the API in development mode:
+The API runs from `apps/api`. Nest loads `apps/api/.env` or environment
+variables. Compose reads the root `.env`. When overriding the default
+local database settings, keep both environments in sync. Install
+dependencies and start the API in development mode:
 
 ```powershell
 pnpm --dir apps/api install
@@ -113,9 +111,9 @@ and retains provenance without overwriting the first-seen article metadata.
 
 Available endpoints:
 
-- `GET /health` checks PostgreSQL with `SELECT 1` and Redis with `PING`.
-  It returns `200` with `status: ok` when both are up, or `503` with
-  `status: degraded` when either dependency is down.
+- `GET /health` checks PostgreSQL with SELECT 1. It returns HTTP 200 when the
+  database responds and HTTP 503 otherwise. The response now contains only
+  the status and postgres fields. The redis field has been removed.
 - `GET /sources` returns sources ordered by newest first.
 - `POST /sources` accepts `{ "name": "...", "url": "https://..." }`.
   Duplicate URLs return `409 Conflict`.
@@ -130,9 +128,82 @@ Available endpoints:
 - `GET /articles/:id` returns one persisted article with full source provenance,
   or `404` when it does not exist.
 
-Article reads use a Redis read-through cache for 60 seconds. Invalid cache data
-or Redis failures fall back to PostgreSQL. Any manual or scheduled ingestion run
-with at least one successful source invalidates the article cache namespace.
+Article reads query PostgreSQL directly.
+
+## Database and AI limits
+
+Run `pnpm --dir apps/api db:migrate` before using the worker, including
+after upgrading an existing database. Migration 009 adds persistent usage
+counters and a release status row. Reapplying it preserves both.
+
+Local commands use `POSTGRES_*`. With `NODE_ENV=production`, both migration
+and ingestion require a direct Neon `DATABASE_URL` with
+[`sslmode=verify-full`](https://neon.com/docs/connect/connect-securely).
+Keep this URL and `GEMINI_API_KEY` in GitHub Secrets. Use a dedicated
+Free Tier project without billing. Never use a `VITE_` prefix for secrets.
+
+For summaries, set `GEMINI_API_KEY` and three positive integer limits in
+`apps/api/.env` locally or in the worker environment. Check your project's
+[active Gemini limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+before choosing these values.
+
+| Variable | Controls |
+| --- | --- |
+| `GEMINI_RPM` | Requests per minute, spaced evenly in the running process |
+| `GEMINI_TPM` | Input tokens per minute, conservatively estimated using UTF-8 request bytes over the last 60 seconds |
+| `GEMINI_RPD` | Daily requests stored in PostgreSQL, reset at midnight Pacific time |
+
+Missing or invalid limits disable AI, including locally. RSS stays available.
+Production uses `gemini-3.5-flash-lite`. Each batch handles at most ten
+articles. Each request, including a length repair, consumes a daily slot
+before it is sent. Failed attempts keep their slots. A 429 stops the batch.
+Minute limits are process-local. Run one worker at a time and avoid
+back-to-back restarts or sharing its project with other apps.
+
+The worker stops before ingestion if a release is pending, database size
+reaches 800 MB, or 200 starts have been reserved for the UTC month.
+Manual runs count too. These application limits do not measure provider
+egress or total project storage. Check the [Neon dashboard](https://console.neon.tech/)
+for actual usage.
+
+## Run a single ingestion
+
+After migrating PostgreSQL, run the worker from the repository root.
+It writes to the configured database and can use Gemini quota when a key
+is configured. It starts no HTTP listener or internal cron job.
+
+```powershell
+pnpm --dir apps/api build
+pnpm --dir apps/api worker refresh
+```
+
+The worker exits with a failure code if no feed supplies usable items or
+any source fails to persist. A failed feed can be skipped when another
+feed returns items. To exercise two runs against a temporary in-memory
+database with a local RSS fixture and Gemini disabled, run
+`pnpm --dir apps/api smoke:worker`.
+
+To export public JSON locally, set `SNAPSHOT_DIR` to a new directory
+under an existing parent, outside the repository. Run
+`pnpm --dir apps/api worker bootstrap` with no Pages origin for a first
+local export. For subsequent exports set `PAGES_ORIGIN` to the HTTPS
+project origin on pages.dev and use a fresh directory. `refresh` ingests
+feeds and reuses verified blocks. `rebuild` skips ingestion and reads
+every block from PostgreSQL. Both require a valid previous index.
+Production bootstrap requires the deploy job to confirm an empty project.
+
+For isolated browser tests, set `WORKER_FIXTURE_DIR` to a new absolute
+path before running `smoke:worker` to retain its 49 sample articles.
+Never publish this test directory.
+
+`pnpm --dir apps/web dev` keeps the local HTTP API. A production build
+reads only static JSON. To preview it locally, run
+`pnpm --dir apps/web build`, copy your snapshot directory to
+`apps/web/dist/data` (so it contains `index.json` and `blocks/`), then run
+`pnpm --dir apps/web preview`. Use localhost or HTTPS for Web Crypto.
+Each new build clears the previous data directory.
+
+## Local HTTP scheduler
 
 Scheduled ingestion is enabled by default and shares the same ingestion service
 as `POST /ingestion/run`:
@@ -166,8 +237,6 @@ Invoke-RestMethod 'http://localhost:3000/articles?page=1&limit=20'
 Invoke-RestMethod 'http://localhost:3000/articles?sourceId=1&from=2026-08-01T00:00:00.000Z'
 Invoke-RestMethod 'http://localhost:3000/articles/1'
 ```
-
-Keep Redis running for cache reads and scheduler-related cache invalidation.
 
 ## Development note
 

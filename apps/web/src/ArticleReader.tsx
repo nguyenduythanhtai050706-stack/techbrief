@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { readArticle } from "./article-data";
 import type { Article } from "./Feed";
 import { articleContent, safeHttpUrl } from "./article-content";
 
@@ -58,14 +59,18 @@ export function ArticleReader({
 
   useEffect(() => {
     const controller = new AbortController();
-    const base = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
-    fetch(`${base}/articles/${encodeURIComponent(id)}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok)
-          throw new Error(response.status === 404 ? "missing" : "error");
-        const data: Article = await response.json();
+    async function loadLocal(): Promise<Article> {
+      const base = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
+      const response = await fetch(`${base}/articles/${encodeURIComponent(id)}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok)
+        throw new Error(response.status === 404 ? "missing" : "error");
+      return response.json();
+    }
+    const request = import.meta.env.DEV ? loadLocal() : readArticle(id, controller.signal);
+    request
+      .then((data) => {
         if (
           data.id !== Number(id) ||
           typeof data.title !== "string" ||

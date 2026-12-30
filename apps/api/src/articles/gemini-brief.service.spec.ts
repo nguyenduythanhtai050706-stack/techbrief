@@ -62,10 +62,40 @@ const briefV2Draft = {
 
 describe('GeminiBriefService', () => {
   afterEach(() => jest.restoreAllMocks());
-  const service = () =>
+  const service = (
+    acquire: (body: string, deadline: number) => Promise<void> = jest
+      .fn()
+      .mockResolvedValue(undefined),
+  ) =>
     new GeminiBriefService(
       new ConfigService({ GEMINI_API_KEY: 'test-secret' }),
+      { configured: true, acquire } as never,
     );
+
+  it('does not reach Gemini when a reservation is denied', async () => {
+    const request = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('unexpected network'));
+    const acquire = jest
+      .fn()
+      .mockRejectedValue(new Error('GEMINI_QUOTA_LIMIT'));
+    await expect(service(acquire).generateV2(packet)).rejects.toThrow(
+      'GEMINI_QUOTA_LIMIT',
+    );
+    await expect(service(acquire).generate('A', null)).rejects.toThrow(
+      'GEMINI_QUOTA_LIMIT',
+    );
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('disables Gemini with a key but no configured limits', () => {
+    expect(
+      new GeminiBriefService(
+        new ConfigService({ GEMINI_API_KEY: 'test-secret' }),
+        { configured: false } as never,
+      ).enabled,
+    ).toBe(false);
+  });
 
   it('sends credentials in headers and validates bilingual JSON', async () => {
     const request = jest.spyOn(global, 'fetch').mockResolvedValue(
@@ -111,7 +141,9 @@ describe('GeminiBriefService', () => {
   it('does not call the network without a key', async () => {
     const request = jest.spyOn(global, 'fetch');
     await expect(
-      new GeminiBriefService(new ConfigService({})).generate('A', null),
+      new GeminiBriefService(new ConfigService({ GEMINI_API_KEY: '' }), {
+        configured: true,
+      } as never).generate('A', null),
     ).rejects.toThrow('GEMINI_KEY_MISSING');
     expect(request).not.toHaveBeenCalled();
   });
@@ -352,6 +384,9 @@ describe('GeminiBriefService', () => {
   });
 
   it('preserves quota errors during length repair and stops immediately', async () => {
+    const acquire = jest
+      .fn<Promise<void>, [string, number]>()
+      .mockResolvedValue(undefined);
     const short = structuredClone(briefV2Draft);
     short.en.feedSummary = 'Too short.';
     const request = jest
@@ -370,9 +405,13 @@ describe('GeminiBriefService', () => {
       )
       .mockResolvedValueOnce(new Response('Quota exceeded', { status: 429 }));
 
-    await expect(service().generateV2(packet)).rejects.toThrow(
+    await expect(service(acquire).generateV2(packet)).rejects.toThrow(
       'GEMINI_HTTP_429',
     );
     expect(request).toHaveBeenCalledTimes(2);
+    expect(acquire).toHaveBeenCalledTimes(2);
+    expect(acquire.mock.calls[0][0]).toBe(request.mock.calls[0][1]?.body);
+    expect(acquire.mock.calls[1][0]).toBe(request.mock.calls[1][1]?.body);
+    expect(acquire.mock.calls[0][1]).toBe(acquire.mock.calls[1][1]);
   });
 });

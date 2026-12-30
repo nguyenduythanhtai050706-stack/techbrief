@@ -1,32 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { RedisService } from '../redis/redis.service';
-import type { HealthCheckResult, HealthReport } from './health.types';
+import type { HealthCheckResult } from './health.types';
 
 @Injectable()
 export class HealthService {
-  constructor(
-    private readonly database: DatabaseService,
-    private readonly redis: RedisService,
-  ) {}
+  constructor(private readonly database: DatabaseService) {}
 
   async check(): Promise<HealthCheckResult> {
-    const [postgresResult, redisResult] = await Promise.allSettled([
-      this.database.query('SELECT 1'),
-      this.redis.ping(),
-    ]);
-    const postgres = postgresResult.status === 'fulfilled' ? 'up' : 'down';
-    const redis = redisResult.status === 'fulfilled' ? 'up' : 'down';
-    const healthy = postgres === 'up' && redis === 'up';
-    const body: HealthReport = {
-      status: healthy ? 'ok' : 'degraded',
-      postgres,
-      redis,
-    };
-
-    return {
-      statusCode: healthy ? 200 : 503,
-      body,
-    };
+    try {
+      await this.database.query('SELECT 1');
+      return { statusCode: 200, body: { status: 'ok', postgres: 'up' } };
+    } catch {
+      return {
+        statusCode: 503,
+        body: { status: 'degraded', postgres: 'down' },
+      };
+    }
   }
 }

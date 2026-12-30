@@ -1,6 +1,65 @@
 import { FeedReaderService } from './feed-reader.service';
 
+describe('bounded feed retry', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('waits two seconds before recovering from an RSS parser timeout', async () => {
+    const parseURL = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Request timed out after 10000ms'))
+      .mockResolvedValueOnce({ items: [] });
+    const result = expect(
+      new FeedReaderService({ parseURL }).read('https://example.test/rss'),
+    ).resolves.toEqual({ items: [], skippedItems: 0 });
+    await jest.advanceTimersByTimeAsync(1999);
+    expect(parseURL).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    await result;
+    expect(parseURL).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['Status code 503', 'FETCH_FAILED', 2],
+    ['Status code 429', 'FETCH_FAILED', 1],
+    ['Unable to parse XML.', 'PARSE_FAILED', 1],
+  ] as const)('bounds attempts for %s', async (message, code, attempts) => {
+    const parseURL = jest.fn().mockRejectedValue(new Error(message));
+    const result = expect(
+      new FeedReaderService({ parseURL }).read('https://example.test/rss'),
+    ).rejects.toMatchObject({ code });
+    await jest.advanceTimersByTimeAsync(4000);
+    await result;
+    expect(parseURL).toHaveBeenCalledTimes(attempts);
+  });
+});
+
 describe('FeedReaderService', () => {
+  it('rejects blank titles and credentialed links, and drops credentialed images before storage', async () => {
+    const link = 'https://example.test/story';
+    const parseURL = jest.fn().mockResolvedValue({
+      items: [
+        { title: '  ', link },
+        { title: 'Private', link: 'https://user:pass@example.test/private' },
+        {
+          title: 'Valid',
+          link,
+          enclosure: {
+            type: 'image/png',
+            url: 'https://user@example.test/image',
+          },
+        },
+      ],
+    });
+    const result = await new FeedReaderService({ parseURL }).read(link);
+    expect(result.skippedItems).toBe(2);
+    expect(result.items).toMatchObject([{ title: 'Valid', imageUrl: null }]);
+  });
+
   it('reads and normalizes one feed item', async () => {
     const parser = {
       parseURL: jest.fn().mockResolvedValue({

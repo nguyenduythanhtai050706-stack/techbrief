@@ -12,8 +12,10 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
+    "worker": "node dist/worker.js",
     "db:migrate": "ts-node -r tsconfig-paths/register src/database/migrate.ts",
     "articles:enrich": "ts-node -r tsconfig-paths/register src/articles/enrich.ts",
+    "smoke:worker": "ts-node -r tsconfig-paths/register test/worker-smoke.ts",
     "smoke:briefs": "ts-node -r tsconfig-paths/register test/briefs-smoke.ts",
     "smoke:persistence": "ts-node -r tsconfig-paths/register test/persistence-smoke.ts",
     "smoke:categories": "ts-node -r tsconfig-paths/register test/categories-smoke.ts",
@@ -35,7 +37,6 @@
     "class-validator": "^0.15.1",
     "cron": "^4.4.0",
     "pg": "^8.22.0",
-    "redis": "^6.2.0",
     "reflect-metadata": "^0.2.2",
     "rss-parser": "^3.13.0",
     "rxjs": "^7.8.1"

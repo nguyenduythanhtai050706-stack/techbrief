@@ -30,9 +30,57 @@ interface StoryMatchRow extends ArticleRecord {
   title: string;
 }
 
+export interface ExportRow {
+  id: number;
+  categories: string[];
+  revision: string;
+}
+
+const exportIndex = `SELECT id, effective_categories AS categories,
+  (EXTRACT(EPOCH FROM GREATEST(created_at, last_seen_at, brief_generated_at))
+    * 1000000)::bigint::text AS revision FROM articles`;
+
 @Injectable()
 export class ArticlesRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  async listExportIndex(): Promise<ExportRow[]> {
+    const result = await this.database.query<ExportRow>(
+      exportIndex +
+        ' ORDER BY COALESCE(published_at, created_at) DESC, id DESC',
+    );
+    return result.rows;
+  }
+
+  private async estimateBytes(sql: string, values: unknown[]): Promise<number> {
+    // Include JSON keys and per-row overhead before moving data off Neon.
+    const result = await this.database.query<{ bytes: string }>(
+      `SELECT COALESCE(sum(octet_length(row_to_json(r)::text) + 64),0)::text AS bytes
+       FROM (${sql}) r`,
+      values,
+    );
+    return Number(result.rows[0].bytes);
+  }
+
+  estimateIndexBytes(): Promise<number> {
+    return this.estimateBytes(exportIndex, []);
+  }
+
+  private exportSelection(): string {
+    return this.articleSelect('WHERE article.id = ANY($1::int[])');
+  }
+
+  estimateArticleBytes(ids: number[]): Promise<number> {
+    return this.estimateBytes(this.exportSelection(), [ids]);
+  }
+
+  async listByIds(ids: number[]): Promise<ArticleView[]> {
+    const result = await this.database.query<ArticleViewRow>(
+      this.exportSelection() + ' ORDER BY article.id',
+      [ids],
+    );
+    return result.rows.map((row) => this.mapArticle(row));
+  }
 
   async list(
     query: ArticleListQuery,
@@ -81,8 +129,7 @@ export class ArticlesRepository {
     }
 
     try {
-      const inserted = await this.insert(input);
-      await this.associate(inserted.id, input);
+      await this.insertWithSource(input);
       return 'inserted';
     } catch (error: unknown) {
       if ((error as { code?: string }).code !== '23505') throw error;
@@ -145,12 +192,35 @@ export class ArticlesRepository {
     );
   }
 
-  private async insert(input: ArticlePersistenceInput): Promise<ArticleRecord> {
-    const inserted = await this.database.query<ArticleRecord>(
-      `INSERT INTO articles (
-        canonical_url, content_fingerprint, title, summary, published_at, categories, author, image_url
-      ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
-      RETURNING id, canonical_url, content_fingerprint`,
+  private sourceValues(input: ArticlePersistenceInput) {
+    return [
+      input.sourceId,
+      input.externalId,
+      input.url,
+      input.sourceText,
+      input.sourceTextKind,
+      input.sourceText
+        ? createHash('sha256').update(input.sourceText).digest('hex')
+        : null,
+    ];
+  }
+
+  private async insertWithSource(
+    input: ArticlePersistenceInput,
+  ): Promise<void> {
+    // A new article must never be visible without its first source.
+    await this.database.query(
+      `WITH inserted AS (
+         INSERT INTO articles (
+           canonical_url, content_fingerprint, title, summary, published_at, categories, author, image_url
+         ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+         RETURNING id
+       )
+       INSERT INTO article_sources (
+         article_id, source_id, external_id, article_url,
+         source_text, source_text_kind, source_text_hash
+       )
+       SELECT id, $9, $10, $11, $12, $13, $14 FROM inserted`,
       [
         input.canonicalUrl,
         input.contentFingerprint,
@@ -160,9 +230,9 @@ export class ArticlesRepository {
         JSON.stringify(input.categories),
         input.author,
         input.imageUrl ?? null,
+        ...this.sourceValues(input),
       ],
     );
-    return inserted.rows[0];
   }
 
   private async markDuplicate(
@@ -199,9 +269,6 @@ export class ArticlesRepository {
     articleId: number,
     input: ArticlePersistenceInput,
   ): Promise<void> {
-    const sourceTextHash = input.sourceText
-      ? createHash('sha256').update(input.sourceText).digest('hex')
-      : null;
     await this.database.query(
       `INSERT INTO article_sources (
         article_id, source_id, external_id, article_url,
@@ -230,15 +297,7 @@ export class ArticlesRepository {
              THEN EXCLUDED.source_text_hash
            ELSE article_sources.source_text_hash
          END`,
-      [
-        articleId,
-        input.sourceId,
-        input.externalId,
-        input.url,
-        input.sourceText,
-        input.sourceTextKind,
-        sourceTextHash,
-      ],
+      [articleId, ...this.sourceValues(input)],
     );
   }
 

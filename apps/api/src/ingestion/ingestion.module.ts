@@ -4,7 +4,6 @@ import { ArticlesModule } from '../articles/articles.module';
 import { SourcesModule } from '../sources/sources.module';
 import { RSS_PARSER } from './ingestion.constants';
 import { IngestionController } from './ingestion.controller';
-import { IngestionSchedulerService } from './ingestion-scheduler.service';
 import { FeedReaderService } from './feed-reader.service';
 import { IngestionService } from './ingestion.service';
 import { ArticleContentExtractor } from './article-content-extractor';
@@ -22,7 +21,6 @@ import { ArticleEvidenceFetcher } from './article-evidence-fetcher';
     ArticleContentExtractor,
     ArticleEvidenceFetcher,
     IngestionService,
-    IngestionSchedulerService,
   ],
   exports: [FeedReaderService, IngestionService],
 })

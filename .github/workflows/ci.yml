@@ -1,0 +1,53 @@
+name: TechBrief CI
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: techbrief
+          POSTGRES_DB: techbrief
+          POSTGRES_PASSWORD: techbrief_dev_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U techbrief"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      INGESTION_SCHEDULER_ENABLED: 'false'
+      POSTGRES_HOST: 127.0.0.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '11.20.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/api install --frozen-lockfile
+      - name: Check database writes in the disposable service
+        run: |
+          pnpm --dir apps/api db:migrate
+          pnpm --dir apps/api smoke:persistence
+      - name: Verify API, worker and web
+        env:
+          WORKER_FIXTURE_DIR: ${{ runner.temp }}/fixture
+        run: bash scripts/verify.sh
+      - name: Check static build with sample data
+        run: |
+          cp -R "$RUNNER_TEMP/fixture" apps/web/dist/data
+          node scripts/check-dist.mjs --fixture
