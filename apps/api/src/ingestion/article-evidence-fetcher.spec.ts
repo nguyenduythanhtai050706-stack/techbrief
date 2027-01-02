@@ -35,6 +35,36 @@ function setup(
 }
 
 describe('ArticleEvidenceFetcher', () => {
+  it('uses publisher OG artwork when the preferred image requires a challenge', async () => {
+    const { fetcher } = setup(
+      new Response(
+        '<meta content="https://cdn.example/a.jpg" property="og:image"><body>Short</body>',
+        { headers: { 'content-type': 'text/html' } },
+      ),
+    );
+    const result = await fetcher.enrich(
+      preview({ imageUrl: 'https://www.engadget.com/img/test.jpg' }),
+      'https://news.example/rss',
+    );
+    expect(result.imageUrl).toBe('https://cdn.example/a.jpg');
+    expect(result.sourceText).toBe('Short excerpt');
+  });
+
+  it('ignores HTML challenges even if their text is longer', async () => {
+    const { fetcher } = setup(
+      new Response('Challenge '.repeat(100), {
+        status: 202,
+        headers: {
+          'content-type': 'text/html',
+          'x-amzn-waf-action': 'challenge',
+        },
+      }),
+    );
+    expect(await fetcher.enrich(preview(), 'https://news.example/rss')).toEqual(
+      preview(),
+    );
+  });
+
   it('extracts the main page when the RSS evidence is thin', async () => {
     const body = `<html><body><nav>Menu</nav><article><h1>Story</h1><p>${'Grounded detail. '.repeat(80)}</p></article><aside>Related</aside></body></html>`;
     const { fetcher } = setup(

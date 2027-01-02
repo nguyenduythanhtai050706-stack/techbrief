@@ -104,15 +104,19 @@ jobs:
           PAGES_PRODUCTION_ID: ${{ steps.pages.outputs.previous }}
         run: node apps/api/dist/worker/release-state.js begin
       - name: Deploy once, verify, recover if needed
+        id: publish
         if: env.MODE != 'migrate'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           PAGES_PRODUCTION_ID: ${{ steps.pages.outputs.previous }}
+          PREVIOUS_INDEX_HASH: ${{ steps.pages.outputs.index_hash }}
         run: node scripts/publish.mjs publish
       - name: Clear the verified release
         id: finish
-        if: env.MODE != 'migrate'
+        if: >-
+          always() && steps.begin.outcome == 'success' &&
+          (steps.publish.outcome == 'success' || steps.publish.outputs.restored == 'true')
         env:
           NODE_ENV: production
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

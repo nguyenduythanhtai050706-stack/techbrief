@@ -31,6 +31,14 @@ describe('Feed images from RSS XML', () => {
       '<content:encoded><![CDATA[<p><img data-src="https://cdn.example/encoded.jpg" /></p>]]></content:encoded>',
       'https://cdn.example/encoded.jpg',
     ],
+    [
+      '<media:thumbnail url="https://www.engadget.com/img/a.jpg"/><enclosure url="https://cdn.example/b.jpg" type="image/jpeg"/>',
+      'https://cdn.example/b.jpg',
+    ],
+    [
+      '<media:thumbnail url="https://www.engadget.com/img/a.jpg"/>',
+      'https://www.engadget.com/img/a.jpg',
+    ],
     ['', null],
   ])('normalizes image metadata: %s', async (metadata, imageUrl) => {
     const parser = createFeedParser();
@@ -42,7 +50,9 @@ describe('Feed images from RSS XML', () => {
           </item>
         </channel>
       </rss>`);
-    const reader = new FeedReaderService({ parseURL: async () => feed });
+    const reader = new FeedReaderService({
+      parseURL: () => Promise.resolve(feed),
+    });
     const result = await reader.read('https://example.com/feed');
     expect(result.items[0].imageUrl).toBe(imageUrl);
     expect(result.skippedItems).toBe(0);

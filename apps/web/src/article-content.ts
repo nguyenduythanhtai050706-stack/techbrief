@@ -56,3 +56,9 @@ export function articleContent(article: Content, locale: 'en' | 'vi') {
     schemaVersion: v2 ? 2 : localized ? 1 : 0,
   };
 }
+
+export function artworkTopic(categories: string[]) {
+  if (categories.includes('AI')) return 'AI';
+  if (categories.includes('Products')) return 'Products';
+  return 'Technology';
+}

@@ -9,7 +9,7 @@ export interface BriefInput {
   input_hash: string;
 }
 export const BRIEF_SCHEMA_VERSION = 2;
-export const BRIEF_PROMPT_VERSION = 'day-17-v2';
+export const BRIEF_PROMPT_VERSION = 'day-19-v2';
 const inputHash = `md5(
   article.title || E'\\n' ||
   COALESCE((
@@ -27,7 +27,7 @@ const inputHash = `md5(
 export class ArticleBriefRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  async claim(token: string): Promise<BriefInput | null> {
+  async claim(token: string, preferLong = false): Promise<BriefInput | null> {
     const result = await this.database.query<BriefInput>(
       `
       WITH candidate AS (
@@ -40,13 +40,16 @@ export class ArticleBriefRepository {
           AND (brief_lease_until IS NULL OR brief_lease_until < NOW())
           AND (brief_retry_at IS NULL OR brief_retry_at <= NOW())
           AND canonical_url ~ '^https?://'
-        ORDER BY COALESCE(published_at, created_at) DESC, id DESC
+        ORDER BY ($2::boolean AND EXISTS (
+          SELECT 1 FROM article_sources AS src
+          WHERE src.article_id = article.id AND length(src.source_text) >= 800
+        )) DESC, COALESCE(published_at, created_at) DESC, id DESC
         FOR UPDATE SKIP LOCKED LIMIT 1
       )
       UPDATE articles AS article SET brief_claim = $1, brief_lease_until = NOW() + INTERVAL '2 minutes'
       WHERE article.id = (SELECT id FROM candidate)
       RETURNING id, title, summary, ${inputHash} AS input_hash`,
-      [token],
+      [token, preferLong],
     );
     return result.rows[0] ?? null;
   }

@@ -153,6 +153,30 @@ describe('ArticleBriefService', () => {
     await service.run();
     expect(gemini.generateV2).not.toHaveBeenCalled();
   });
+  it('continues after a transient failure but stops at two consecutive outages', async () => {
+    const { service, repository, gemini } = setup();
+    repository.claim.mockResolvedValue({ id: 1, title: 'Story' });
+    gemini.generateV2.mockRejectedValue(new Error('GEMINI_HTTP_503'));
+    await expect(service.run()).resolves.toMatchObject({
+      failed: 2,
+      status: 'partial',
+    });
+    expect(repository.claim).toHaveBeenCalledTimes(2);
+  });
+  it('gives longer sources a turn before returning to newest-first selection', async () => {
+    const { service, repository } = setup();
+    await service.run();
+    expect(repository.claim).toHaveBeenNthCalledWith(
+      1,
+      expect.any(String),
+      true,
+    );
+    expect(repository.claim).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      false,
+    );
+  });
   it('stops on quota and records a deferred retry', async () => {
     const { service, repository, gemini } = setup();
     gemini.generateV2.mockRejectedValue(new Error('GEMINI_HTTP_429'));

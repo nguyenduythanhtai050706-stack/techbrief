@@ -63,6 +63,7 @@ function setup(overrides = {}) {
       return "new";
     },
     verify: async () => {},
+    verifyRollback: async () => {},
     ...overrides,
   };
   return {
@@ -283,4 +284,42 @@ test("Cloudflare client scopes the token, retries reads and never repeats rollba
   assert.equal((await api.project()).name, "techbrief");
   await assert.rejects(api.rollback("old"));
   assert.deepEqual(calls, ["GET", "GET", "POST"]);
+});
+
+test("alias still stale after two reads can converge before rollback", async () => {
+  let reads = 0;
+  const delays = [];
+  const { input, rollbackCalls } = setup({
+    wait: async (ms) => delays.push(ms),
+    verify: async () => {
+      if (++reads < 4) throw Error("stale");
+    },
+  });
+  assert.equal((await publish(input)).id, "new");
+  assert.deepEqual(delays, [2000, 4000, 8000]);
+  assert.deepEqual(rollbackCalls, []);
+});
+
+test("deploy failure retains safe phase after verified recovery", async () => {
+  const { input } = setup({
+    verify: async () => {
+      throw Error("private");
+    },
+  });
+  await assert.rejects(publish(input), {
+    message: "RESTORED",
+    phase: "verify",
+  });
+});
+
+test("an unverified restored site never authorizes clearing the lock", async () => {
+  const { input } = setup({
+    verify: async () => {
+      throw Error();
+    },
+    verifyRollback: async () => {
+      throw Error();
+    },
+  });
+  await assert.rejects(publish(input), /RECOVERY_UNCONFIRMED/);
 });

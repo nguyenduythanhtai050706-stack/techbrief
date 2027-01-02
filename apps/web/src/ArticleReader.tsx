@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ArticleImage } from "./ArticleImage";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { readArticle } from "./article-data";
 import type { Article } from "./Feed";
@@ -52,7 +53,6 @@ export function ArticleReader({
 }) {
   const [article, setArticle] = useState<Article>();
   const [error, setError] = useState<"missing" | "error">();
-  const [failedImage, setFailedImage] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const text = copy[locale];
@@ -115,7 +115,6 @@ export function ArticleReader({
         ) === index,
     );
   const original = safeHttpUrl(article?.canonicalUrl);
-  const image = safeHttpUrl(article?.imageUrl);
 
   return (
     <section className="article-reader" aria-busy={!article && !error}>
@@ -146,16 +145,7 @@ export function ArticleReader({
               {article.sources.map((source) => source.name).join(" · ")}
             </p>
           </header>
-          {image && failedImage !== image && (
-            <img
-              className="reader-image"
-              src={image}
-              alt=""
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => setFailedImage(image)}
-            />
-          )}
+          <ArticleImage article={article} detail />
           <section className="reader-section" aria-labelledby="summary-heading">
             <div className="reader-section-heading">
               <h2 id="summary-heading">{content?.generated ? text.summary : text.excerpt}</h2>

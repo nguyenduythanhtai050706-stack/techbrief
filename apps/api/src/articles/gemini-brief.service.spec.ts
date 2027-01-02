@@ -72,6 +72,103 @@ describe('GeminiBriefService', () => {
       { configured: true, acquire } as never,
     );
 
+  it('stores fifteen provider lines as plain text for each language', async () => {
+    const lines = (word: string) =>
+      Array.from({ length: 15 }, () => words(10, word));
+    const draft = {
+      ...briefV2Draft,
+      en: { ...briefV2Draft.en, summary: lines('context') },
+      vi: { ...briefV2Draft.vi, summary: lines('bối-cảnh') },
+    };
+    const send = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      Response.json({
+        candidates: [
+          {
+            finishReason: 'STOP',
+            content: { parts: [{ text: JSON.stringify(draft) }] },
+          },
+        ],
+      }),
+    );
+    const result = await service().generateV2(packet);
+    expect(result.en.summary.split('\n')).toEqual(draft.en.summary);
+    expect(result.vi.summary.split('\n')).toEqual(draft.vi.summary);
+    expect(send.mock.calls[0][1]?.body).toContain('"minItems":13');
+    expect(send.mock.calls[0][1]?.body).toContain('"maxItems":17');
+  });
+
+  it('reserves each transient retry and asks for a detailed bilingual brief', async () => {
+    jest.useFakeTimers();
+    try {
+      const acquire = jest.fn().mockResolvedValue(undefined);
+      const send = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(new Response(null, { status: 502 }))
+        .mockResolvedValueOnce(
+          Response.json({
+            candidates: [
+              {
+                finishReason: 'STOP',
+                content: { parts: [{ text: JSON.stringify(briefV2Draft) }] },
+              },
+            ],
+          }),
+        );
+      const done = expect(
+        service(acquire).generateV2(packet),
+      ).resolves.toMatchObject({ schemaVersion: 2 });
+      await jest.runAllTimersAsync();
+      await done;
+      expect(acquire).toHaveBeenCalledTimes(3);
+      expect(send.mock.calls[0][1]?.body).toContain('15 lines');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('corrects unsupported numbers once for limited evidence', async () => {
+    const draft = structuredClone(briefV2Draft);
+    draft.en.title = 'Discount $200';
+    const reply = (value: unknown) =>
+      Response.json({
+        candidates: [
+          {
+            finishReason: 'STOP',
+            content: { parts: [{ text: JSON.stringify(value) }] },
+          },
+        ],
+      });
+    const send = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply(draft))
+      .mockResolvedValueOnce(reply(briefV2Draft));
+    await expect(
+      service().generateV2({ ...packet, evidenceLevel: 'limited' }),
+    ).resolves.toMatchObject({ schemaVersion: 2 });
+    expect(send.mock.calls[1][1]?.body).toContain('UNSUPPORTED_NUMBER');
+  });
+
+  it('repairs an entirely unaccented Vietnamese summary before saving', async () => {
+    const draft = structuredClone(briefV2Draft);
+    draft.vi.summary = words(125, 'boi-canh');
+    const reply = (value: unknown) =>
+      Response.json({
+        candidates: [
+          {
+            finishReason: 'STOP',
+            content: { parts: [{ text: JSON.stringify(value) }] },
+          },
+        ],
+      });
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply(draft))
+      .mockResolvedValueOnce(reply(briefV2Draft));
+    const result = await service().generateV2(packet);
+    expect(result.vi.summary).toContain('bối-cảnh');
+  });
+
   it('does not reach Gemini when a reservation is denied', async () => {
     const request = jest
       .spyOn(global, 'fetch')

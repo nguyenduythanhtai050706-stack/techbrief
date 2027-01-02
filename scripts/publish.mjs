@@ -5,7 +5,29 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { checkDist, digest } from "./check-dist.mjs";
 
-const waitForAlias = () => sleep(2000);
+const waitForAlias = (ms = 2000) => sleep(ms);
+
+async function waitForDeployment(read, wait) {
+  for (const delay of [2000, 4000, 8000]) {
+    try {
+      return await read();
+    } catch (error) {
+      if (error.permanent) throw error;
+      await wait(delay);
+    }
+  }
+  return read();
+}
+
+async function liveIndex(origin) {
+  const response = await request(origin + "/data/index.json", {
+    cache: "no-cache",
+  });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const index = JSON.parse(bytes.toString());
+  check(index.schemaVersion === 1 && index.items?.length > 0);
+  return digest(bytes);
+}
 const marker = (env) =>
   "techbrief-" + env.GITHUB_RUN_ID + "-" + env.GITHUB_RUN_ATTEMPT;
 const validId = (id) =>
@@ -51,6 +73,7 @@ async function request(url, options = {}) {
   });
   if (!response.ok)
     throw Object.assign(new Error("HTTP_ERROR"), {
+      status: response.status,
       permanent: response.status < 500 && response.status !== 408,
     });
   return response;
@@ -132,13 +155,19 @@ export async function preflight(env, api) {
 
 export async function verifySite(origin, hashes, send = request) {
   for (const [path, hash] of Object.entries(hashes)) {
-    const result = await send(origin + path, {
-      redirect: "error",
-      cache: "no-cache",
-    });
-    check(
-      result.ok && digest(Buffer.from(await result.arrayBuffer())) === hash,
-    );
+    try {
+      const result = await send(origin + path, {
+        redirect: "error",
+        cache: "no-cache",
+      });
+      if (
+        !result.ok ||
+        digest(Buffer.from(await result.arrayBuffer())) !== hash
+      )
+        throw Error("CONTENT_MISMATCH");
+    } catch (error) {
+      throw Object.assign(error, { asset: path });
+    }
   }
 }
 
@@ -202,6 +231,12 @@ export async function publish({
   inspect = checkDist,
   upload: push = upload,
   verify = verifySite,
+  verifyRollback = async () => {
+    check(
+      env.PREVIOUS_INDEX_HASH &&
+        (await liveIndex(env.PAGES_ORIGIN)) === env.PREVIOUS_INDEX_HASH,
+    );
+  },
   wait = waitForAlias,
 }) {
   const { files, bytes, hashes } = await inspect("apps/web/dist");
@@ -209,33 +244,40 @@ export async function publish({
   check((await preflight(env, api)) === previous);
   assertRun(env, await head());
   let id;
+  let phase = "upload";
   try {
     id = await push(env);
     check(validId(id));
-    await retryRead(async () => {
+    await waitForDeployment(async () => {
+      phase = "ownership";
       check(owned(await production(env, api, false), env, id));
+      phase = "verify";
       await verify(env.PAGES_ORIGIN, hashes);
     }, wait);
+    phase = "final-ownership";
     check(owned(await production(env, api), env, id));
     return { id, files, bytes };
-  } catch {
+  } catch (cause) {
     // Even a timeout can leave a live deployment. Never repeat the upload.
     let status = "MANUAL_CHECK";
     try {
       const active = await production(env, api);
       if (previous !== "none" && owned(active, env, id)) {
         await api.rollback(previous);
-        await retryRead(
-          async () =>
-            check((await production(env, api, false))?.id === previous),
-          wait,
-        );
+        await waitForDeployment(async () => {
+          check((await production(env, api, false))?.id === previous);
+          await verifyRollback();
+        }, wait);
         status = "RESTORED";
       }
     } catch {
       status = "RECOVERY_UNCONFIRMED";
     }
-    throw new Error(status);
+    throw Object.assign(new Error(status), {
+      phase,
+      statusCode: Number.isInteger(cause?.status) ? cause.status : undefined,
+      asset: cause?.asset,
+    });
   }
 }
 
@@ -250,6 +292,13 @@ async function main(env, command) {
   const api = pagesClient(env);
   if (command === "preflight") {
     const previous = await preflight(env, api);
+    if (previous !== "none") {
+      const hash = await retryRead(
+        () => liveIndex(env.PAGES_ORIGIN),
+        waitForAlias,
+      );
+      await appendFile(env.GITHUB_OUTPUT, "index_hash=" + hash + "\n");
+    }
     await appendFile(env.GITHUB_OUTPUT, "previous=" + previous + "\n");
     return report("Pages previous=" + previous);
   }
@@ -279,6 +328,18 @@ if (import.meta.main) {
     ].includes(error.message)
       ? error.message
       : "RELEASE_CHECK_FAILED";
-    await report(marker(process.env) + " " + status);
+    if (status === "RESTORED" && process.env.GITHUB_OUTPUT)
+      await appendFile(process.env.GITHUB_OUTPUT, "restored=true\n");
+    await report(
+      marker(process.env) +
+        " " +
+        status +
+        " " +
+        JSON.stringify({
+          phase: error.phase,
+          http: error.statusCode,
+          asset: error.asset,
+        }),
+    );
   });
 }

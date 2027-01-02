@@ -129,7 +129,8 @@ function translations(value: Translations): Translations {
   const detail = (locale: Detail) => {
     check(
       Array.isArray(locale.keyPoints) &&
-        locale.keyPoints.length >= 3 &&
+        locale.keyPoints.length >=
+          (value.evidenceLevel === 'limited' ? 1 : 3) &&
         locale.keyPoints.length <= 5,
     );
     const keyPoints = locale.keyPoints.map((point) => {

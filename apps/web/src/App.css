@@ -210,10 +210,25 @@
   object-fit: cover;
 }
 
-.news-preview-icon {
-  width: clamp(20px, 3vw, 32px);
-  height: auto;
-  stroke-width: 1.5;
+.topic-art {
+  --tone: #307a72;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--tone);
+  background:
+    repeating-radial-gradient(circle at 0 110%, transparent 0 16px, color-mix(in srgb, currentColor 14%, transparent) 17px 18px),
+    color-mix(in srgb, currentColor 10%, white);
+}
+
+.topic-art[data-topic="AI"] { --tone: #54539b; }
+.topic-art[data-topic="Products"] { --tone: #ac5127; }
+.topic-art svg { width: 28%; height: auto; max-width: 88px; }
+.topic-detail {
+  height: clamp(120px, 22vw, 220px);
+  margin-top: 24px;
+  border-radius: 8px;
 }
 
 .news-lead .news-preview {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Newspaper } from "lucide-react";
+import { ArticleImage } from "./ArticleImage";
+import { ArrowUpRight } from "lucide-react";
 import { articleContent, safeHttpUrl } from './article-content';
 import { listArticles } from './article-data';
 import type { PublicArticle } from '../../api/src/worker/snapshot-format.ts';
@@ -45,8 +46,6 @@ function ArticleCard({
   locale: "vi" | "en";
   lead?: boolean;
 }) {
-  const [failedImage, setFailedImage] = useState<string>();
-  const image = safeHttpUrl(article.imageUrl);
   const href = safeHttpUrl(article.canonicalUrl);
   const content = articleContent(article, locale);
   const summary = new DOMParser()
@@ -70,18 +69,7 @@ function ArticleCard({
         </p>
       </header>
       <div className="news-preview" aria-hidden="true">
-        {image && failedImage !== image ? (
-          <img
-            src={image}
-            alt=""
-            loading={lead ? "eager" : "lazy"}
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setFailedImage(image)}
-          />
-        ) : (
-          <Newspaper className="news-preview-icon" />
-        )}
+        <ArticleImage article={article} lead={lead} />
       </div>
       <div className="news-details">
         {summary && <p className="news-summary">{summary}</p>}

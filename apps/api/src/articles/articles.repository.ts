@@ -259,8 +259,11 @@ export class ArticlesRepository {
     }
     if (input.imageUrl) {
       await this.database.query(
-        'UPDATE articles SET image_url = COALESCE(image_url, $2) WHERE id = $1',
-        [article.id, input.imageUrl],
+        `UPDATE articles SET image_url = $2 WHERE id = $1 AND image_url IS DISTINCT FROM $2
+          AND (image_url IS NULL OR
+            ($2 !~* '^https?://(www[.])?engadget[.]com/img/' AND
+             (canonical_url = $3 OR image_url ~* '^https?://(www[.])?engadget[.]com/img/')))`,
+        [article.id, input.imageUrl, input.canonicalUrl],
       );
     }
   }
