@@ -153,17 +153,15 @@ describe('validateBriefV2 contract', () => {
     ).toThrow('INVALID_BRIEF');
   });
 
-  it.each(['rich', 'limited'] as const)(
-    'requires at least three cited key points for %s evidence',
-    (evidenceLevel) => {
-      const draft = validDraft();
-      draft.vi.keyPoints = draft.vi.keyPoints.slice(0, 2);
-
-      expect(() =>
-        validateBriefV2(draft, { ...context(), evidenceLevel }),
-      ).toThrow('INVALID_BRIEF');
-    },
-  );
+  it('allows one grounded fact only for limited evidence and always requires a citation', () => {
+    const draft = validDraft();
+    draft.vi.keyPoints = draft.vi.keyPoints.slice(0, 1);
+    expect(() => validateBriefV2(draft, context())).toThrow('INVALID_BRIEF');
+    const limited = { ...context(), evidenceLevel: 'limited' as const };
+    expect(validateBriefV2(draft, limited).vi.keyPoints).toHaveLength(1);
+    draft.vi.keyPoints = [];
+    expect(() => validateBriefV2(draft, limited)).toThrow('INVALID_BRIEF');
+  });
 
   it('rejects duplicate key points even with different casing or punctuation', () => {
     const draft = validDraft();

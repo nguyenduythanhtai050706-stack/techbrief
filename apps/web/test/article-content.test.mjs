@@ -100,3 +100,23 @@ test('V2 uses feedSummary in the feed and exposes detail evidence separately', (
     schemaVersion: 2,
   });
 });
+
+test('artwork follows the topic when a publisher image fails', async () => {
+  const { artworkTopic } = await import('../src/article-content.ts');
+  assert.equal(artworkTopic(['Technology', 'AI']), 'AI');
+  assert.equal(artworkTopic(['Products']), 'Products');
+  assert.equal(artworkTopic([]), 'Technology');
+});
+
+test('one cited point survives snapshot export and rendering only for limited evidence', async () => {
+  const { publicArticle } = await import('../../api/src/worker/snapshot-format.ts');
+  const locale = {title:'Update', summary:'An update was released.', feedSummary:'Update released',
+    keyPoints:[{text:'Released',evidenceIds:['E1']}]};
+  const article = {id:1,canonicalUrl:'https://example.org/story',title:'Update',summary:null,
+    categories:['Technology'],publishedAt:null,sources:[{id:1,name:'Example'}],
+    translations:{schemaVersion:2,evidenceLevel:'limited',en:locale,vi:locale,
+      evidence:[{id:'E1',sourceId:1,sourceName:'Example',sourceUrl:'https://example.org/story'}]}};
+  assert.equal(articleContent(publicArticle(article),'vi').keyPoints.length,1);
+  article.translations.evidenceLevel='rich';
+  assert.throws(() => publicArticle(article), /INVALID_SNAPSHOT/);
+});

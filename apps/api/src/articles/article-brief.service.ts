@@ -27,6 +27,7 @@ export class ArticleBriefService {
       return { status: 'disabled', processed: 0, failed: 0 };
     if (this.running) return { status: 'busy', processed: 0, failed: 0 };
     this.running = true;
+    let outages = 0;
     const initialRequests = this.gemini.requests;
     const result: BriefRunResult = {
       status: 'completed',
@@ -43,13 +44,16 @@ export class ArticleBriefService {
         const token = randomUUID();
         // Leave 10 seconds of the two-minute claim for validation and persistence.
         const deadline = Math.min(batchDeadline, Date.now() + 110_000);
-        const input = await this.repository.claim(token);
+        // Alternate with newest-first so a burst of short excerpts cannot
+        // occupy every slot. The query still falls back to any eligible story.
+        const input = await this.repository.claim(token, index % 2 === 0);
         if (!input) break;
         try {
           const packet = await this.evidence.create(input.id, input.title);
           if (packet.chunks.length === 0)
             throw new Error('INVALID_BRIEF_EVIDENCE');
           const brief = await this.gemini.generateV2(packet, deadline);
+          outages = 0;
           if (
             await this.repository.save(input, token, this.gemini.model, brief)
           ) {
@@ -67,7 +71,12 @@ export class ArticleBriefService {
           result.failed++;
           result.status = 'partial';
           result.error = code;
-          // Stop the batch on API/quota failures rather than burning remaining quota.
+          // Give the next story a chance after a transient error, but cap an outage.
+          if (/^GEMINI_(HTTP_50[234]|UNAVAILABLE)$/.test(code)) {
+            if (++outages >= 2) break;
+            continue;
+          }
+          outages = 0;
           if (code !== 'INVALID_BRIEF' && code !== 'INVALID_BRIEF_EVIDENCE')
             break;
         }

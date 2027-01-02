@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { pageImage } from './feed-reader.service';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { NormalizedArticlePreview } from './ingestion.types';
@@ -126,7 +127,11 @@ export class ArticleEvidenceFetcher {
           continue;
         }
 
-        if (!response.ok) throw new Error('PAGE_FETCH_FAILED');
+        if (
+          response.status !== 200 ||
+          response.headers.has('x-amzn-waf-action')
+        )
+          throw new Error('PAGE_FETCH_FAILED');
         const contentType =
           response.headers.get('content-type')?.toLowerCase() ?? '';
         if (!contentType.startsWith('text/html'))
@@ -136,16 +141,16 @@ export class ArticleEvidenceFetcher {
         );
         if (declaredLength > MAX_RESPONSE_BYTES)
           throw new Error('PAGE_TOO_LARGE');
-        const extracted = this.extractor.extract(
-          await readLimitedBody(response),
-        );
-        if (
-          !extracted ||
-          extracted.length <= (preview.sourceText?.length ?? 0)
-        ) {
-          return preview;
-        }
-        return { ...preview, sourceText: extracted, sourceTextKind: 'page' };
+        const html = await readLimitedBody(response);
+        const imageUrl = pageImage(html, preview.imageUrl);
+        const enriched =
+          imageUrl && imageUrl !== preview.imageUrl
+            ? { ...preview, imageUrl }
+            : preview;
+        const extracted = this.extractor.extract(html);
+        if (!extracted || extracted.length <= (preview.sourceText?.length ?? 0))
+          return enriched;
+        return { ...enriched, sourceText: extracted, sourceTextKind: 'page' };
       }
     } catch {
       return preview;

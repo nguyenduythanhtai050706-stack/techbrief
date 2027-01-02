@@ -54,8 +54,22 @@ function invalidBrief(): never {
   throw new Error('INVALID_BRIEF');
 }
 
-function invalidEvidence(): never {
-  throw new Error('INVALID_BRIEF_EVIDENCE');
+export class EvidenceError extends Error {
+  constructor(
+    readonly reason:
+      | 'UNSUPPORTED_NUMBER'
+      | 'LOCALE_MISMATCH'
+      | 'INVALID_CITATION'
+      | 'MISSING_SOURCE',
+  ) {
+    super('INVALID_BRIEF_EVIDENCE');
+  }
+}
+
+function invalidEvidence(
+  reason: EvidenceError['reason'] = 'INVALID_CITATION',
+): never {
+  throw new EvidenceError(reason);
 }
 
 function hasOnlyKeys(
@@ -144,7 +158,7 @@ function numericClaims(value: string): Set<string> {
 function assertClaimsSupported(output: string, evidence: string): void {
   const supported = numericClaims(evidence);
   for (const claim of numericClaims(output)) {
-    if (!supported.has(claim)) invalidEvidence();
+    if (!supported.has(claim)) invalidEvidence('UNSUPPORTED_NUMBER');
   }
 }
 
@@ -185,7 +199,11 @@ function parseLocale(
   )
     invalidBrief();
   if (!Array.isArray(item.keyPoints)) invalidBrief();
-  if (item.keyPoints.length < 3 || item.keyPoints.length > 5) invalidBrief();
+  if (
+    item.keyPoints.length < (level === 'limited' ? 1 : 3) ||
+    item.keyPoints.length > 5
+  )
+    invalidBrief();
 
   const keyPoints = item.keyPoints.map(
     (raw): LocalizedBriefV2['keyPoints'][number] => {
@@ -280,7 +298,7 @@ export function validateBriefV2(
     [...enClaims].some((claim) => !viClaims.has(claim)) ||
     [...viClaims].some((claim) => !enClaims.has(claim))
   )
-    invalidEvidence();
+    invalidEvidence('LOCALE_MISMATCH');
 
   const citedIds = new Set([
     ...en.keyPoints.flatMap((point) => point.evidenceIds),
@@ -300,7 +318,7 @@ export function validateBriefV2(
             },
           ]
         : []);
-    if (sources.length === 0) invalidEvidence();
+    if (sources.length === 0) invalidEvidence('MISSING_SOURCE');
     for (const source of sources) {
       evidence.push({ id, ...source });
     }

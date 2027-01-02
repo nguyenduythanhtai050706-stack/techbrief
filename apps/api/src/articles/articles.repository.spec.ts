@@ -74,8 +74,8 @@ describe('ArticlesRepository', () => {
       imageUrl: 'https://cdn.example/photo.jpg',
     });
     expect(database.query).toHaveBeenCalledWith(
-      'UPDATE articles SET image_url = COALESCE(image_url, $2) WHERE id = $1',
-      [42, 'https://cdn.example/photo.jpg'],
+      expect.stringContaining('image_url IS DISTINCT FROM $2'),
+      [42, 'https://cdn.example/photo.jpg', input.canonicalUrl],
     );
   });
 

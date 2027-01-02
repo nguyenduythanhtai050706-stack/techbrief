@@ -65,6 +65,37 @@ function getHtmlImageUrls(html: string | undefined): string[] {
   return urls;
 }
 
+// Engadget gallery URLs can serve a WAF challenge to embedded images.
+export function preferredImage(
+  candidates: Array<string | null | undefined>,
+): string | null {
+  const urls = candidates.filter(
+    (url): url is string => !!url && isAbsoluteHttpUrl(url),
+  );
+  return (
+    urls.find(
+      (url) => !/^https?:\/\/(?:www\.)?engadget\.com\/img\//i.test(url),
+    ) ??
+    urls[0] ??
+    null
+  );
+}
+
+export function pageImage(html: string, original?: string | null) {
+  const urls = [original];
+  for (const tag of html.match(/<meta\s[^>]*>/gi) ?? []) {
+    if (
+      !/\s(?:name|property)=["'](?:og:image(?::secure_url)?|twitter:image)["']/i.test(
+        tag,
+      )
+    )
+      continue;
+    const url = tag.match(/\scontent=["']([^"']+)["']/i)?.[1];
+    if (url) urls.push(decodeHtmlAttribute(url));
+  }
+  return preferredImage(urls);
+}
+
 function getImageUrl(item: ParsedFeedItem): string | null {
   const candidates = [
     ...(item.mediaThumbnail ?? []).map((entry) => entry.$?.url),
@@ -81,7 +112,7 @@ function getImageUrl(item: ParsedFeedItem): string | null {
     ...getHtmlImageUrls(item.contentEncoded),
     ...getHtmlImageUrls(item.content),
   ];
-  return candidates.find((value) => value && isAbsoluteHttpUrl(value)) ?? null;
+  return preferredImage(candidates);
 }
 
 export class FeedReaderService {
