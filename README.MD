@@ -12,20 +12,27 @@ image-aware feed, EN/VI labels, theme controls, responsive layout, PostgreSQL
 persistence, RSS/Atom ingestion, cross-source deduplication, and
 scheduled ingestion.
 
-For production, a GitHub Actions worker collects news in Neon PostgreSQL
-and publishes verified static JSON with the web app on Cloudflare Pages.
-The schedule stays disabled until configured. See the
+In production, the web app reads verified static JSON from Cloudflare Pages.
+The NestJS worker runs on GitHub Actions, so serving the feed requires
+no always-on API server. The [deployment workflow](.github/workflows/deploy-free.yml)
+checks for a refresh every four hours. Both `DEPLOY_ENABLED` and
+`SCHEDULE_ENABLED` must be `true` for scheduled runs. See the
 [deployment and recovery guide](DEPLOYMENT.md) for account setup, data
 import, quotas, backups and rollback.
 
-## Stack
+## Tech stack
 
-- TypeScript
-- NestJS
-- React + Vite
-- PostgreSQL
-- Docker
-- pnpm
+TechBrief uses TypeScript, Node.js and pnpm across both environments.
+
+| Component | Local development | Production |
+| --- | --- | --- |
+| Frontend | React with the Vite dev server | React built with Vite and hosted on Cloudflare Pages |
+| Feed data | NestJS HTTP API | Static JSON served by Cloudflare Pages |
+| RSS/Atom ingestion | NestJS scheduler | NestJS worker on GitHub Actions |
+| Database | PostgreSQL via Docker Compose | Neon PostgreSQL |
+
+The production worker uses Gemini 3.5 Flash-Lite to generate English and
+Vietnamese article summaries before publishing the feed.
 
 ## Local infrastructure
 
