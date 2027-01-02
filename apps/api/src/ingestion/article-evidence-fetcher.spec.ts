@@ -35,6 +35,34 @@ function setup(
 }
 
 describe('ArticleEvidenceFetcher', () => {
+  it('keeps the complete article before a large page footer', async () => {
+    const html =
+      '<meta property="og:image" content="/a.jpg"><article>Complete story.</article>' +
+      'x'.repeat(1000001);
+    const { fetcher } = setup(
+      new Response(html, { headers: { 'content-type': 'text/html' } }),
+    );
+    const result = await fetcher.enrich(preview(), 'https://news.example/rss');
+    expect(result.imageUrl).toBe('https://news.example/a.jpg');
+  });
+
+  it('finds Tinh Tế artwork even with long RSS text', async () => {
+    const { fetcher } = setup(
+      new Response('<meta property="og:image" content="/cover.jpg">', {
+        headers: { 'content-type': 'text/html' },
+      }),
+    );
+    const result = await fetcher.enrich(
+      preview({
+        url: 'https://tinhte.vn/thread/a',
+        sourceText: 'x'.repeat(850),
+      }),
+      'https://feeds.feedburner.com/tinhte/',
+    );
+    expect(result.imageUrl).toBe('https://tinhte.vn/cover.jpg');
+    expect(result.sourceText).toHaveLength(850);
+  });
+
   it('uses publisher OG artwork when the preferred image requires a challenge', async () => {
     const { fetcher } = setup(
       new Response(
@@ -85,6 +113,7 @@ describe('ArticleEvidenceFetcher', () => {
   it('does not fetch when RSS already contains enough evidence', async () => {
     const { fetcher, network } = setup(new Response('unused'));
     const rich = preview({
+      imageUrl: 'https://news.example/image.jpg',
       sourceText: 'x'.repeat(800),
       sourceTextKind: 'rss_full',
     });

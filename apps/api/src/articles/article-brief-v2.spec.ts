@@ -180,6 +180,14 @@ describe('validateBriefV2 contract', () => {
     expect(result.en.summary).not.toMatch(/\d/);
   });
 
+  it('accepts 15 complete lines that exceed the former 220 word cap', () => {
+    const draft = validDraft();
+    draft.en.summary = Array.from({ length: 15 }, () =>
+      words(15, 'context'),
+    ).join('\n');
+    expect(() => validateBriefV2(draft, context())).not.toThrow();
+  });
+
   it('allows enough space for an equivalent Vietnamese detail', () => {
     const draft = validDraft();
     draft.vi.summary = words(300, 'bối-cảnh');
@@ -195,6 +203,19 @@ describe('validateBriefV2 contract', () => {
     expect(() => validateBriefV2(draft, context())).not.toThrow();
     draft.en.feedSummary = words(24, 'update');
     expect(() => validateBriefV2(draft, context())).toThrow('INVALID_BRIEF');
+  });
+
+  it('checks detail numbers against the complete linked page', () => {
+    const draft = validDraft();
+    draft.en.summary += ' Usage increased by 73%.';
+    draft.vi.summary += ' Mức sử dụng tăng 73%.';
+    const evidence = context();
+    evidence.evidence.push({
+      ...evidence.evidence[0],
+      id: 'E2',
+      text: 'Usage increased by 73%.',
+    });
+    expect(() => validateBriefV2(draft, evidence)).not.toThrow();
   });
 
   it('requires numbers in the detail to be supported by linked evidence', () => {

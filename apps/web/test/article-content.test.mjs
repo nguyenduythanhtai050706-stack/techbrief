@@ -2,6 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { articleContent, safeHttpUrl } from '../src/article-content.ts';
 
+test('selects the article body independently of the summary', () => {
+  const translations = {schemaVersion:2,en:{body:'All paragraphs'},vi:{body:'Mọi đoạn văn'}};
+  assert.equal(articleContent({translations}, 'vi').body, 'Mọi đoạn văn');
+  assert.equal(articleContent({translations}, 'en').body, 'All paragraphs');
+});
+
 test('language switch selects both title and summary from saved translations', () => {
   const article = { title: 'Original title', summary: 'Original excerpt', translations: {
     en: { title: 'New laptop', summary: 'A lighter laptop was released.' },

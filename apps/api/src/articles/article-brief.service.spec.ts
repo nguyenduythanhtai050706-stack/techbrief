@@ -117,11 +117,11 @@ describe('ArticleBriefService', () => {
     },
   );
 
-  it('processes at most ten articles even if the caller requests more', async () => {
+  it('honours a bounded batch larger than ten', async () => {
     const { service, repository } = setup();
     repository.claim.mockReset().mockResolvedValue(input);
-    await expect(service.run(50)).resolves.toMatchObject({ processed: 10 });
-    expect(repository.claim).toHaveBeenCalledTimes(10);
+    await expect(service.run(50)).resolves.toMatchObject({ processed: 50 });
+    expect(repository.claim).toHaveBeenCalledTimes(50);
   });
 
   it('defers a locally limited request and preserves previous translations', async () => {
@@ -133,6 +133,30 @@ describe('ArticleBriefService', () => {
     expect(repository.claim).toHaveBeenCalledTimes(1);
     expect(repository.save).not.toHaveBeenCalled();
   });
+  it('resumes a pending translation without regenerating the summary', async () => {
+    const { service, gemini, repository } = setup();
+    repository.claim
+      .mockReset()
+      .mockResolvedValueOnce({
+        ...input,
+        body_text: 'A device.',
+        body_only: true,
+      })
+      .mockResolvedValue(null);
+    const saveBody = jest.fn().mockResolvedValue(true);
+    Object.assign(repository, { saveBody });
+    Object.assign(gemini, {
+      translateBody: async () => ({ en: 'A device.', vi: 'Một thiết bị.' }),
+    });
+    await service.run();
+    expect(gemini.generateV2).not.toHaveBeenCalled();
+    expect(saveBody).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1 }),
+      expect.any(String),
+      { en: 'A device.', vi: 'Một thiết bị.' },
+    );
+  });
+
   it('stores a brief with the matching claim', async () => {
     const { service, gemini, repository } = setup();
     await expect(service.run()).resolves.toMatchObject({

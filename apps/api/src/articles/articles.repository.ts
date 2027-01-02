@@ -1,3 +1,4 @@
+import { couponSql } from './publisher-filter';
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
@@ -34,11 +35,12 @@ export interface ExportRow {
   id: number;
   categories: string[];
   revision: string;
+  hidden?: boolean;
 }
 
 const exportIndex = `SELECT id, effective_categories AS categories,
   (EXTRACT(EPOCH FROM GREATEST(created_at, last_seen_at, brief_generated_at))
-    * 1000000)::bigint::text AS revision FROM articles`;
+    * 1000000)::bigint::text AS revision, (${couponSql}) AS hidden FROM articles article`;
 
 @Injectable()
 export class ArticlesRepository {
@@ -112,7 +114,7 @@ export class ArticlesRepository {
 
   async findById(id: number): Promise<ArticleView | null> {
     const result = await this.database.query<ArticleViewRow>(
-      `${this.articleSelect('WHERE article.id = $1')}`,
+      `${this.articleSelect(`WHERE article.id = $1 AND NOT (${couponSql})`)}`,
       [id],
     );
 
@@ -308,7 +310,7 @@ export class ArticlesRepository {
     where: string;
     values: unknown[];
   } {
-    const conditions: string[] = [];
+    const conditions: string[] = ['NOT (' + couponSql + ')'];
     const values: unknown[] = [];
 
     if (query.sourceId !== null) {

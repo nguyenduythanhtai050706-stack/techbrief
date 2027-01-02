@@ -11,7 +11,7 @@ GitHub Actions chạy NestJS theo đợt để lấy RSS, lọc trùng và tạo
 | [GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions) | Runner tiêu chuẩn miễn phí cho repo public | `ubuntu-latest`, tối đa 20 phút/job, 9 phút cho bước thu thập, không chạy trên repo private |
 | [Neon Free](https://neon.com/docs/introduction/plans) | 100 CU-giờ/tháng, 1 GB lưu trữ và 5 GB truyền ra mỗi project | Chặn worker khi database đạt 800 MB. Ước tính tối đa 15 MB/lượt thường, tối đa 200 MB/tháng cộng dồn cho `rebuild` |
 | [Cloudflare Pages Free](https://developers.cloudflare.com/pages/platform/limits/) | 500 build/tháng, 20.000 file/site, 25 MiB/file | Build trên GitHub, Direct Upload, tối đa 19.000 file và 20 MiB/file, gồm cả tài nguyên giao diện |
-| [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite#pricing) | Có mức miễn phí cho đầu vào và đầu ra chuẩn. [Quota cụ thể tùy project](https://ai.google.dev/gemini-api/docs/rate-limits) | Tối đa 10 bài/lượt. Mỗi yêu cầu sửa độ dài cũng tính một lượt gọi. Dừng đợt AI khi gặp 429 |
+| [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite#pricing) | Có mức miễn phí cho đầu vào và đầu ra chuẩn. [Quota cụ thể tùy project](https://ai.google.dev/gemini-api/docs/rate-limits) | Tối đa 50 tác vụ mỗi lượt nhập. Tóm tắt, sửa kết quả và dịch nội dung dùng các lượt gọi riêng. Dừng đợt AI khi gặp 429 |
 
 Sáu lượt/ngày tương ứng tối đa 186 lượt theo lịch trong tháng 31 ngày. Worker giới hạn 200 lần bắt đầu/tháng UTC, gồm chạy tay, chạy lại và lần đã giữ chỗ rồi lỗi. Với 200 lượt thường, phần xuất dự kiến tối đa 3 GB. Lưu lượng SQL khác, giao thức, sao lưu và tài nguyên dùng chung vẫn tính vào quota thực. Kiểm tra dashboard hằng tuần, đặc biệt khi nhập lịch sử. Các ngưỡng trong ứng dụng không thể tự xác nhận gói hay khóa hóa đơn của nhà cung cấp.
 
@@ -35,7 +35,7 @@ Mã hóa ký tự đặc biệt trong username và password theo URL. Không dù
 2. Xem [hạn mức đang áp dụng](https://aistudio.google.com/rate-limit) cho `gemini-3.5-flash-lite`. Chọn ba số nguyên dương cho RPM, TPM và RPD thấp hơn hoặc bằng mức còn khả dụng. Chừa dư nếu project có người dùng khác. Không lấy quota của model khác.
 3. Nếu không xác nhận được mức miễn phí hoặc chưa có đủ ba hạn mức, để trống cấu hình AI. RSS và bài gốc vẫn hoạt động, worker ghi `GEMINI_DISABLED`. Không dùng key dự phòng để vượt hạn mức.
 
-Worker dùng tối đa 6 phút tính từ lúc bắt đầu đọc RSS để quyết định có thể gọi Gemini tiếp hay không. Nếu thời gian còn lại không đủ cho một lần gọi, AI tạm dừng để dành thời gian xuất JSON. Với RPM thấp, số bài tóm tắt có thể ít hơn 10. Kiểm tra `BRIEF_TIME_LIMIT` hoặc `GEMINI_QUOTA_LIMIT` trong log. Bài chưa dịch vẫn hiển thị nội dung gốc.
+Worker dùng tối đa 6 phút tính từ lúc bắt đầu đọc RSS để quyết định có thể gọi Gemini tiếp hay không. Nếu thời gian còn lại không đủ cho một lần gọi, AI tạm dừng để dành thời gian xuất JSON. Worker lưu tóm tắt trước và tiếp tục dịch phần văn bản đã thu thập trong tác vụ riêng. Khi hết hạn mức, các lượt chạy theo lịch sẽ thử lại sau thời gian chờ. Bật lịch chạy để hàng đợi tiếp tục được xử lý. Kiểm tra `BRIEF_TIME_LIMIT` hoặc `GEMINI_QUOTA_LIMIT` trong log. Bài chưa dịch vẫn hiển thị nội dung gốc.
 
 ### Cloudflare Pages
 

@@ -22,6 +22,7 @@ export type Evidence = {
 type KeyPoint = { text: string; evidenceIds: string[] };
 type LocalizedV2 = {
   title: string;
+  body?: string;
   feedSummary: string;
   summary: string;
   keyPoints: KeyPoint[];
@@ -49,6 +50,7 @@ export function articleContent(article: Content, locale: 'en' | 'vi') {
     title: localized?.title ?? article.title,
     summary: localized?.summary ?? article.summary,
     feedSummary: v2 ? v2[locale].feedSummary : localized?.summary ?? article.summary,
+    ...(v2?.[locale].body ? {body:v2[locale].body} : {}),
     keyPoints: v2?.[locale].keyPoints ?? [],
     evidence: v2?.evidence ?? [],
     evidenceLevel: v2?.evidenceLevel,

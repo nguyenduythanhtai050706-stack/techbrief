@@ -119,10 +119,11 @@ export class SnapshotService {
       !(await this.usage.reserveRebuild(indexBytes))
     )
       throw new SnapshotError('SNAPSHOT_BUDGET', indexBytes);
-    const rows = await this.repository.listExportIndex();
+    const allRows = await this.repository.listExportIndex();
+    const rows = allRows.filter((row) => !row.hidden);
     const items = rows.map(({ id, categories }) => ({ id, categories }));
     const groups = groupItems(items);
-    const ids = new Set(items.map((item) => item.id));
+    const ids = new Set(allRows.map((item) => item.id));
     if (previous?.index.items.some((item) => !ids.has(item.id)))
       throw new SnapshotError('SNAPSHOT_LOST_ID');
     const index: SnapshotIndex = {

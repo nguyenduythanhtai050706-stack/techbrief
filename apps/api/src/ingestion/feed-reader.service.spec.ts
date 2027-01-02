@@ -1,5 +1,28 @@
 import { FeedReaderService } from './feed-reader.service';
 
+it('filters only WIRED coupon posts before enrichment', async () => {
+  const parseURL = async () => ({
+    items: [
+      'www.wired.com/story/ulta-coupon/',
+      'www.wired.com/story/lenovo-coupon-code/',
+      'www.wired.com/story/disney-plus-discounts/',
+      'wired.com/story/dell-promo-codes/',
+      'wired.com/story/laptop-review/',
+      'other.example/story/ulta-coupon/',
+    ].map((path) => ({
+      title: path.endsWith('discounts/') ? 'Disney Plus Promo Codes' : 'Shop',
+      link: 'https://' + path,
+    })),
+  });
+  const feed = await new FeedReaderService({ parseURL }).read(
+    'https://www.wired.com/feed/rss',
+  );
+  expect(feed.items.map((item) => item.url)).toEqual([
+    'https://wired.com/story/laptop-review/',
+    'https://other.example/story/ulta-coupon/',
+  ]);
+});
+
 describe('bounded feed retry', () => {
   beforeEach(() => {
     jest.useFakeTimers();

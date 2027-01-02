@@ -22,7 +22,7 @@ export class ArticleBriefService {
     private readonly evidence: ArticleEvidenceService,
   ) {}
 
-  async run(limit = 10, batchDeadline = Infinity): Promise<BriefRunResult> {
+  async run(limit = 50, batchDeadline = Infinity): Promise<BriefRunResult> {
     if (!this.gemini.enabled)
       return { status: 'disabled', processed: 0, failed: 0 };
     if (this.running) return { status: 'busy', processed: 0, failed: 0 };
@@ -35,7 +35,7 @@ export class ArticleBriefService {
       failed: 0,
     };
     try {
-      for (let index = 0; index < Math.min(10, Math.max(0, limit)); index++) {
+      for (let index = 0; index < Math.min(50, Math.max(0, limit)); index++) {
         if (Date.now() + GEMINI_TIMEOUT_MS > batchDeadline) {
           result.status = 'partial';
           result.error = 'BRIEF_TIME_LIMIT';
@@ -49,6 +49,16 @@ export class ArticleBriefService {
         const input = await this.repository.claim(token, index % 2 === 0);
         if (!input) break;
         try {
+          if (input.body_only && input.body_text) {
+            const body = await this.gemini.translateBody(
+              input.body_text,
+              deadline,
+            );
+            if (await this.repository.saveBody(input, token, body))
+              result.processed++;
+            outages = 0;
+            continue;
+          }
           const packet = await this.evidence.create(input.id, input.title);
           if (packet.chunks.length === 0)
             throw new Error('INVALID_BRIEF_EVIDENCE');

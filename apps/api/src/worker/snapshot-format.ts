@@ -80,6 +80,7 @@ export function readIndex(value: unknown): SnapshotIndex {
 
 type Locale = { title: string; summary: string };
 type Detail = Locale & {
+  body?: string;
   feedSummary: string;
   keyPoints: { text: string; evidenceIds: string[] }[];
 };
@@ -143,6 +144,7 @@ function translations(value: Translations): Translations {
     });
     return {
       ...basic(locale),
+      ...(locale.body !== undefined ? { body: text(locale.body) } : {}),
       feedSummary: text(locale.feedSummary),
       keyPoints,
     };

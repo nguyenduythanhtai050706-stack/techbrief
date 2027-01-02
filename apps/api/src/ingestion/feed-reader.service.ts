@@ -1,3 +1,4 @@
+import { wiredCoupon } from '../articles/publisher-filter';
 import { Inject, Injectable } from '@nestjs/common';
 import { RSS_PARSER } from './ingestion.constants';
 import type {
@@ -81,7 +82,11 @@ export function preferredImage(
   );
 }
 
-export function pageImage(html: string, original?: string | null) {
+export function pageImage(
+  html: string,
+  original?: string | null,
+  base?: string,
+) {
   const urls = [original];
   for (const tag of html.match(/<meta\s[^>]*>/gi) ?? []) {
     if (
@@ -93,7 +98,18 @@ export function pageImage(html: string, original?: string | null) {
     const url = tag.match(/\scontent=["']([^"']+)["']/i)?.[1];
     if (url) urls.push(decodeHtmlAttribute(url));
   }
-  return preferredImage(urls);
+  const article = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1];
+  urls.push(...getHtmlImageUrls(article));
+  return preferredImage(
+    urls.map((url) => {
+      if (!url || !base) return url;
+      try {
+        return new URL(url, base).href;
+      } catch {
+        return null;
+      }
+    }),
+  );
 }
 
 function getImageUrl(item: ParsedFeedItem): string | null {
@@ -168,7 +184,8 @@ export class FeedReaderService {
         typeof item.title !== 'string' ||
         !item.title.trim() ||
         !item.link ||
-        !isAbsoluteHttpUrl(item.link)
+        !isAbsoluteHttpUrl(item.link) ||
+        wiredCoupon(item.link, item.title)
       ) {
         skippedItems += 1;
         continue;

@@ -32,25 +32,26 @@ function hostAllowed(target: string, registered: string): boolean {
 async function readLimitedBody(response: Response): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return '';
-  const chunks: Uint8Array[] = [];
-  let total = 0;
+  const decoder = new TextDecoder();
+  let html = '';
+  let remaining = MAX_RESPONSE_BYTES;
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_RESPONSE_BYTES) {
+    if (done) return html + decoder.decode();
+    const offset = Math.max(0, html.length - 16);
+    html += decoder.decode(value.subarray(0, remaining), { stream: true });
+    remaining -= value.byteLength;
+    // Ignore large hydration payloads and comments after the main story.
+    const end = html.indexOf('</article>', offset);
+    if (end >= 0 && /<article\b/i.test(html)) {
+      await reader.cancel();
+      return html.slice(0, end + '</article>'.length);
+    }
+    if (remaining < 0) {
       await reader.cancel();
       throw new Error('PAGE_TOO_LARGE');
     }
-    chunks.push(value);
   }
-  const combined = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(combined);
 }
 
 function isPrivateAddress(address: string): boolean {
@@ -101,14 +102,21 @@ export class ArticleEvidenceFetcher {
     preview: NormalizedArticlePreview,
     registeredSourceUrl: string,
   ): Promise<NormalizedArticlePreview> {
-    if ((preview.sourceText?.length ?? 0) >= MIN_USEFUL_SOURCE_LENGTH) {
+    if (
+      preview.imageUrl &&
+      !/^https?:\/\/(?:www\.)?engadget\.com\/img\//i.test(preview.imageUrl) &&
+      (preview.sourceText?.length ?? 0) >= MIN_USEFUL_SOURCE_LENGTH &&
+      !preview.sourceText?.endsWith('...')
+    ) {
       return preview;
     }
 
     try {
-      const registeredHost = new URL(
-        registeredSourceUrl,
-      ).hostname.toLowerCase();
+      const feed = new URL(registeredSourceUrl);
+      const registeredHost =
+        feed.href === 'https://feeds.feedburner.com/tinhte/'
+          ? 'tinhte.vn'
+          : feed.hostname.toLowerCase();
       let current = new URL(preview.url);
 
       for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
@@ -142,7 +150,7 @@ export class ArticleEvidenceFetcher {
         if (declaredLength > MAX_RESPONSE_BYTES)
           throw new Error('PAGE_TOO_LARGE');
         const html = await readLimitedBody(response);
-        const imageUrl = pageImage(html, preview.imageUrl);
+        const imageUrl = pageImage(html, preview.imageUrl, current.href);
         const enriched =
           imageUrl && imageUrl !== preview.imageUrl
             ? { ...preview, imageUrl }

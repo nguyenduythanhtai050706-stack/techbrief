@@ -29,12 +29,14 @@ const packet = {
   ],
   hash: 'b'.repeat(64),
 };
+const richLines = (word: string) =>
+  Array.from({ length: 15 }, () => words(8, word));
 const briefV2Draft = {
   schemaVersion: 2,
   en: {
     title: 'Pixel 9 update',
     feedSummary: words(35, 'update'),
-    summary: words(120, 'context'),
+    summary: richLines('context'),
     keyPoints: [
       { text: 'Google added offline editing to Pixel 9.', evidenceIds: ['E1'] },
       { text: 'The feature is for business users.', evidenceIds: ['E1'] },
@@ -44,7 +46,7 @@ const briefV2Draft = {
   vi: {
     title: 'Cập nhật Pixel 9',
     feedSummary: words(35, 'cập-nhật'),
-    summary: words(120, 'bối-cảnh'),
+    summary: richLines('bối-cảnh'),
     keyPoints: [
       {
         text: 'Google bổ sung chỉnh sửa ngoại tuyến cho Pixel 9.',
@@ -72,6 +74,33 @@ describe('GeminiBriefService', () => {
       { configured: true, acquire } as never,
     );
 
+  it('translates the complete ordered source, retaining the original language', async () => {
+    const source = 'Thiết bị mới. Hàng đã có sẵn.';
+    const translated = ['New device. Available now.'];
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({
+          candidates: [
+            {
+              finishReason: 'STOP',
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({ sourceLanguage: 'vi', translated }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    await expect(service().translateBody(source, Infinity)).resolves.toEqual({
+      vi: source,
+      en: translated[0],
+    });
+  });
+
   it('stores fifteen provider lines as plain text for each language', async () => {
     const lines = (word: string) =>
       Array.from({ length: 15 }, () => words(10, word));
@@ -93,8 +122,8 @@ describe('GeminiBriefService', () => {
     const result = await service().generateV2(packet);
     expect(result.en.summary.split('\n')).toEqual(draft.en.summary);
     expect(result.vi.summary.split('\n')).toEqual(draft.vi.summary);
-    expect(send.mock.calls[0][1]?.body).toContain('"minItems":13');
-    expect(send.mock.calls[0][1]?.body).toContain('"maxItems":17');
+    expect(send.mock.calls[0][1]?.body).toContain('"minItems":15');
+    expect(send.mock.calls[0][1]?.body).toContain('"maxItems":20');
   });
 
   it('reserves each transient retry and asks for a detailed bilingual brief', async () => {
@@ -130,6 +159,11 @@ describe('GeminiBriefService', () => {
   it('corrects unsupported numbers once for limited evidence', async () => {
     const draft = structuredClone(briefV2Draft);
     draft.en.title = 'Discount $200';
+    const limited = (value: typeof draft) => ({
+      ...value,
+      en: { ...value.en, summary: value.en.summary.join(' ') },
+      vi: { ...value.vi, summary: value.vi.summary.join(' ') },
+    });
     const reply = (value: unknown) =>
       Response.json({
         candidates: [
@@ -141,8 +175,8 @@ describe('GeminiBriefService', () => {
       });
     const send = jest
       .spyOn(global, 'fetch')
-      .mockResolvedValueOnce(reply(draft))
-      .mockResolvedValueOnce(reply(briefV2Draft));
+      .mockResolvedValueOnce(reply(limited(draft)))
+      .mockResolvedValueOnce(reply(limited(briefV2Draft)));
     await expect(
       service().generateV2({ ...packet, evidenceLevel: 'limited' }),
     ).resolves.toMatchObject({ schemaVersion: 2 });
@@ -151,7 +185,7 @@ describe('GeminiBriefService', () => {
 
   it('repairs an entirely unaccented Vietnamese summary before saving', async () => {
     const draft = structuredClone(briefV2Draft);
-    draft.vi.summary = words(125, 'boi-canh');
+    draft.vi.summary = richLines('boi-canh');
     const reply = (value: unknown) =>
       Response.json({
         candidates: [
@@ -407,23 +441,24 @@ describe('GeminiBriefService', () => {
     const invalid = structuredClone(briefV2Draft);
     invalid.en.keyPoints[0].text = 'Usage improved by 51%.';
     invalid.vi.keyPoints[0].text = 'Mức sử dụng tăng 51%.';
-    jest.spyOn(global, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              finishReason: 'STOP',
-              content: { parts: [{ text: JSON.stringify(invalid) }] },
-            },
-          ],
-        }),
-      ),
+    jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: 'STOP',
+                content: { parts: [{ text: JSON.stringify(invalid) }] },
+              },
+            ],
+          }),
+        ),
     );
 
     await expect(service().generateV2(packet)).rejects.toThrow(
       'INVALID_BRIEF_EVIDENCE',
     );
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('repairs a missed word limit once using measured feedback', async () => {

@@ -25,6 +25,7 @@ const translation = { title: 'Story', summary: 'Summary', extra: 'PRIVATE' };
 const locale = {
   ...translation,
   feedSummary: 'Preview',
+  body: 'Article body',
   keyPoints: ['one', 'two', 'three'].map((text) => ({
     text,
     evidenceIds: ['E1'],
@@ -116,6 +117,7 @@ describe('verified snapshots', () => {
         'utf8',
       );
       expect(body).not.toContain('PRIVATE');
+      if (key === '1') expect(body).toContain('Article body');
       expect(index.blocks[key].sha256).toBe(digest(body));
       expect(body).toContain('Summary');
     }
@@ -123,6 +125,21 @@ describe('verified snapshots', () => {
       service.writeSnapshot('bootstrap', output()),
     ).rejects.toThrow();
   });
+  it('omits known coupon ids without treating them as lost records', async () => {
+    const { service, repo } = setup();
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async () => Response.json(old));
+    repo.listExportIndex.mockResolvedValue(
+      rows.map((row) => ({ ...row, hidden: row.id === 49 })),
+    );
+    await service.writeSnapshot('refresh', output());
+    const index = JSON.parse(
+      await readFile(join(output(), 'index.json'), 'utf8'),
+    );
+    expect(index.items.map((item: { id: number }) => item.id)).toEqual([48, 1]);
+  });
+
   it('reuses a valid group, refreshes changed rows and repairs a corrupt cache from SQL', async () => {
     const { service, repo } = setup();
     await service.writeSnapshot('bootstrap', output());

@@ -11,6 +11,7 @@ export interface ArticleBrief {
 
 export interface LocalizedBriefV2 {
   title: string;
+  body?: string;
   feedSummary: string;
   summary: string;
   keyPoints: Array<{ text: string; evidenceIds: string[] }>;
@@ -61,6 +62,7 @@ export class EvidenceError extends Error {
       | 'LOCALE_MISMATCH'
       | 'INVALID_CITATION'
       | 'MISSING_SOURCE',
+    readonly claim?: string,
   ) {
     super('INVALID_BRIEF_EVIDENCE');
   }
@@ -158,8 +160,15 @@ function numericClaims(value: string): Set<string> {
 function assertClaimsSupported(output: string, evidence: string): void {
   const supported = numericClaims(evidence);
   for (const claim of numericClaims(output)) {
-    if (!supported.has(claim)) invalidEvidence('UNSUPPORTED_NUMBER');
+    if (!supported.has(claim))
+      throw new EvidenceError('UNSUPPORTED_NUMBER', claim);
   }
+}
+
+export function summaryWordLimit(summary: string, locale: 'en' | 'vi') {
+  const lines = summary.split('\n').length;
+  if (lines >= 15 && lines <= 20) return lines * (locale === 'vi' ? 40 : 25);
+  return locale === 'vi' ? 360 : 220;
 }
 
 function parseLocale(
@@ -185,7 +194,7 @@ function parseLocale(
   if (feedWords < (level === 'rich' ? 25 : 1) || feedWords > 60) invalidBrief();
   // Vietnamese uses spaces between syllables as well as words. Give an
   // equivalent translation enough space instead of forcing it to drop facts.
-  const maximumSummaryWords = locale === 'vi' ? 360 : 220;
+  const maximumSummaryWords = summaryWordLimit(item.summary, locale);
   if (
     summaryWords < (level === 'rich' ? 120 : 1) ||
     summaryWords > maximumSummaryWords
@@ -241,12 +250,21 @@ function parseLocale(
   )
     invalidBrief();
 
-  // Only cited chunks become reader-visible links. Detail statistics must be
-  // supported by those linked sources, not an unlinked part of the packet.
-  const citedEvidence = [
-    ...new Set(keyPoints.flatMap((point) => point.evidenceIds)),
-  ]
-    .map((id) => evidenceById.get(id)!.text)
+  // A page is linked once even when it supplies many evidence chunks.
+  // Key points above still have to match the exact chunk they cite.
+  const citedIds = new Set(keyPoints.flatMap((point) => point.evidenceIds));
+  const urls = (chunk: BriefEvidenceContext['evidence'][number]) =>
+    chunk.sources?.map((source) => source.sourceUrl) ??
+    (chunk.sourceUrl ? [chunk.sourceUrl] : []);
+  const linked = new Set(
+    [...citedIds].flatMap((id) => urls(evidenceById.get(id)!)),
+  );
+  const citedEvidence = [...evidenceById.values()]
+    .filter(
+      (chunk) =>
+        citedIds.has(chunk.id) || urls(chunk).some((url) => linked.has(url)),
+    )
+    .map((chunk) => chunk.text)
     .join(' ');
   assertClaimsSupported(
     `${item.title} ${item.feedSummary} ${item.summary}`,
@@ -298,7 +316,11 @@ export function validateBriefV2(
     [...enClaims].some((claim) => !viClaims.has(claim)) ||
     [...viClaims].some((claim) => !enClaims.has(claim))
   )
-    invalidEvidence('LOCALE_MISMATCH');
+    throw new EvidenceError(
+      'LOCALE_MISMATCH',
+      [...enClaims].find((c) => !viClaims.has(c)) ??
+        [...viClaims].find((c) => !enClaims.has(c)),
+    );
 
   const citedIds = new Set([
     ...en.keyPoints.flatMap((point) => point.evidenceIds),

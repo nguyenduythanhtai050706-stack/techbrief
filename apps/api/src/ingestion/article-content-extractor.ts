@@ -18,6 +18,10 @@ export class ArticleContentExtractor {
       cleaned.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1] ??
       cleaned.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1] ??
       cleaned;
-    return normalizeSourceText(main);
+    return (
+      normalizeSourceText(main)
+        ?.split('Follow topics and authors from this story')[0]
+        .trim() || null
+    );
   }
 }

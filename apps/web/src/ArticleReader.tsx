@@ -14,6 +14,9 @@ const copy = {
     retry: "Thử lại",
     excerpt: "Đoạn trích từ nguồn RSS",
     empty: "Nguồn chưa cung cấp đoạn trích cho bài này.",
+    pending: "Chưa có bản dịch nội dung. Bạn có thể đọc bài gốc bên dưới.",
+    body: "Nội dung từ nguồn",
+    note: "Bản dịch tự động chỉ bao gồm phần văn bản lấy được từ nguồn. Bài gốc có thể dài hơn.",
     original: "Đọc bài gốc",
     summary: "Bản tóm tắt TechBrief",
     keyPoints: "Ý chính",
@@ -32,6 +35,9 @@ const copy = {
     retry: "Try again",
     excerpt: "Excerpt from the RSS source",
     empty: "The source has not provided an excerpt for this article.",
+    pending: "The article translation is unavailable. You can read the original below.",
+    body: "Source content",
+    note: "Automatic translation covers only the text retrieved from the source. The original may be longer.",
     original: "Read original",
     summary: "TechBrief summary",
     keyPoints: "Key points",
@@ -221,6 +227,16 @@ export function ArticleReader({
                     </li>
                   ))}
               </ul>
+            </section>
+          )}
+          {content?.generated && !content.body && original && (
+            <p className="news-meta" role="status">{text.pending}</p>
+          )}
+          {content?.body && (
+            <section className="reader-section" aria-labelledby="body-heading" lang={locale}>
+              <h2 id="body-heading">{text.body}</h2>
+              <p className="news-meta">{text.note}</p>
+              <p className="reader-summary">{content.body}</p>
             </section>
           )}
           {original && (

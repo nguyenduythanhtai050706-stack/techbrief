@@ -114,7 +114,10 @@ export class IngestionService {
     let enrichment: IngestionResponse['enrichment'];
     if (successfulSources > 0 && this.briefs) {
       try {
-        enrichment = await this.briefs.run(10, briefDeadline);
+        enrichment = await this.briefs.run(
+          50,
+          briefDeadline ?? Date.now() + 6 * 60_000,
+        );
       } catch {
         enrichment = {
           status: 'partial',
